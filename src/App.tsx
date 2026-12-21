@@ -48,11 +48,14 @@ export default function App() {
     if (!hydrated) return;
     navigator.storage?.persist?.().catch(() => {});
     let warned = false;
-    const run = () => backupToGitHub().catch((e) => {
-      if (!warned) { warned = true; toast(`GitHub backup failed: ${(e as Error).message}`); }
-    });
-    run();
     let timer: number | undefined;
+    const run = (): void => { backupToGitHub().catch((e) => {
+      // GitHub busy with other commits (a lookup running): try again in a bit, without a fuss.
+      const status = (e as { status?: number }).status;
+      if (status === 409 || status === 422) { clearTimeout(timer); timer = window.setTimeout(run, 45000); return; }
+      if (!warned) { warned = true; toast(`GitHub backup failed: ${(e as Error).message}`); }
+    }); };
+    run();
     const unsub = useStore.subscribe((s, prev) => {
       if (s.events !== prev.events || s.venues !== prev.venues) { clearTimeout(timer); timer = window.setTimeout(run, 20000); }
     });

@@ -25,7 +25,7 @@ const explain = (status: number, what: string): string => {
   if (status === 401) return 'GitHub rejected the token. It may be mistyped, expired or revoked.';
   if (status === 403) return `The token isn't allowed to ${what}. Give it "Contents: Read and write" on this repository.`;
   if (status === 404) return 'Repository not found. Check the name, and that the token was given access to it.';
-  if (status === 409) return 'The repository changed during the backup. It will retry next time.';
+  if (status === 409) return 'GitHub was busy with other changes to the repository (such as a lookup), so this backup didn\'t save. It will try again shortly.';
   if (status === 422) return 'GitHub refused the file. Try again in a moment.';
   return `GitHub returned an error (${status}).`;
 };
@@ -65,15 +65,26 @@ export function toBase64(text: string): string {
   return btoa(bin);
 }
 
-export async function putFile(conn: Conn, path: string, content: string, message: string): Promise<void> {
+/**
+ * Create or update a file. GitHub refuses a write (409, or 422 for a stale sha) when
+ * the branch moved underneath it, which happens while the lookup job is committing
+ * too; so read the file's current sha again and retry, a few times, with a pause.
+ */
+export async function putFile(conn: Conn, path: string, content: string, message: string, tries = 5): Promise<void> {
   const url = `${repoPath(conn)}/contents/${path}`;
-  // An existing file must be updated with its current sha.
-  const existing = await gh(conn, url);
-  let sha: string | undefined;
-  if (existing.ok) sha = (await existing.json()).sha;
-  else if (existing.status !== 404) throw new GitHubError(explain(existing.status, 'read files'), existing.status);
-  const r = await gh(conn, url, { method: 'PUT', body: JSON.stringify({ message, content: toBase64(content), sha }) });
-  if (!r.ok) throw new GitHubError(explain(r.status, 'write files'), r.status);
+  const body = toBase64(content);
+  for (let attempt = 1; ; attempt++) {
+    // An existing file must be updated with its current sha.
+    const existing = await gh(conn, url);
+    let sha: string | undefined;
+    if (existing.ok) sha = (await existing.json()).sha;
+    else if (existing.status !== 404) throw new GitHubError(explain(existing.status, 'read files'), existing.status);
+    const r = await gh(conn, url, { method: 'PUT', body: JSON.stringify({ message, content: body, sha }) });
+    if (r.ok) return;
+    const conflict = r.status === 409 || (r.status === 422 && attempt < tries);
+    if (!conflict || attempt >= tries) throw new GitHubError(explain(r.status, 'write files'), r.status);
+    await new Promise((res) => setTimeout(res, 700 * attempt + Math.random() * 500));
+  }
 }
 
 export interface RemoteBackup { name: string; path: string; size: number; date: string }
