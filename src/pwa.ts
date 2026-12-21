@@ -1,36 +1,35 @@
-import { registerSW } from 'virtual:pwa-register';
-
 /**
- * Keeping the installed app current. A new version downloads in the background;
- * on its own it would only take over once every copy of the app was closed, which
- * on iPhone can take several launches. So: just after opening, switch to it at once;
- * later, offer a Reload button rather than interrupting (a lookup may be running).
- * Checks again whenever the app comes back to the foreground.
+ * Keeping the installed app current. A new version takes over as soon as it has
+ * downloaded (it doesn't wait for every copy of the app to close, which on iPhone
+ * can take many launches). The page then reloads into it straight away if the app
+ * was only just opened or is in the background; otherwise a banner offers Reload,
+ * so a lookup that's running isn't cut off. Checks on launch, whenever the app
+ * comes back to the foreground, and every half hour.
  */
 const launched = Date.now();
 let ready = false;
 const subs = new Set<() => void>();
-let apply: () => void = () => location.reload();
 
 export const updateReady = () => ready;
 export const onUpdateReady = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
-export const applyUpdate = () => apply();
+export const applyUpdate = () => location.reload();
 
 export function startPwa() {
   if (!('serviceWorker' in navigator)) return;
-  const update = registerSW({
-    immediate: true,
-    onNeedRefresh() {
-      if (Date.now() - launched < 15000) { update(true); return; }
-      ready = true;
-      subs.forEach((f) => f());
-    },
-    onRegisteredSW(_url, reg) {
-      if (!reg) return;
-      const check = () => { if (navigator.onLine !== false) reg.update().catch(() => {}); };
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
-      window.setInterval(check, 30 * 60 * 1000);
-    },
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    // The first install taking control isn't an update.
+    if (!hadController || reloading) return;
+    if (Date.now() - launched < 15000 || document.visibilityState === 'hidden') { reloading = true; location.reload(); return; }
+    ready = true;
+    subs.forEach((f) => f());
   });
-  apply = () => { update(true); };
+  // A banner left waiting while the app was in the background: take the update on return.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ready && !reloading) { reloading = true; location.reload(); } });
+  navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL }).then((reg) => {
+    const check = () => { if (navigator.onLine !== false) reg.update().catch(() => {}); };
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+    window.setInterval(check, 30 * 60 * 1000);
+  }).catch(() => {});
 }
