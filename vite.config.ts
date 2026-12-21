@@ -4,13 +4,17 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 // BASE lets the same build run at a GitHub Pages sub-path (/repo-name/) or at the root.
 const base = process.env.BASE ?? './';
+// Shown in Settings, so you can tell which version is running: build date and commit.
+const version = `${new Date().toISOString().slice(0, 10)} · ${(process.env.GITHUB_SHA ?? 'local').slice(0, 7)}`;
 
 export default defineConfig({
   base,
+  define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
+      injectRegister: false,
       includeAssets: ['apple-touch-icon.png', 'favicon-32.png'],
       manifest: {
         name: 'Encore',

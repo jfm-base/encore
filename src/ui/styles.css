@@ -423,3 +423,5 @@ button:disabled { cursor: default; }
 .enrich .hint { margin: 6px 0 12px; }
 .enrich .hint.enrich-result { margin: 10px 0 0; color: var(--text); }
 .enrich-status { position: sticky; bottom: 8px; font-variant-numeric: tabular-nums; }
+
+.update-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0 12px; }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { applyUpdate, onUpdateReady, updateReady } from './pwa';
 import type { Kind } from './core/types';
 import { backupToGitHub } from './state/backup';
 import { fxNeeds, useFxStore } from './state/fx';
@@ -97,6 +98,7 @@ export default function App() {
           <div className="pill" style={{ visibility: 'hidden' }}><span className="icon-btn" /></div>
         </header>
       )}
+      <UpdateBanner />
       {route.name !== 'settings' && !home && <TokenExpiryBanner />}
 
       {route.name === 'map' && <MapScreen onAdd={() => setAdding({})} />}
@@ -119,6 +121,19 @@ export default function App() {
       {adding && <EventForm defaultKind={adding.kind} onClose={() => setAdding(null)} onSaved={(id) => (location.hash = `#/event/${encodeURIComponent(id)}`)} />}
       <ToastHost />
       <PromptHost />
+    </div>
+  );
+}
+
+/** "A new version is ready", with a Reload button, when one arrives while the app is open. */
+function UpdateBanner() {
+  const [ready, setReady] = useState(updateReady());
+  useEffect(() => onUpdateReady(() => setReady(true)), []);
+  if (!ready) return null;
+  return (
+    <div className="banner update-banner">
+      <span>A new version of Encore is ready.</span>
+      <button className="btn small primary" onClick={applyUpdate}>Reload</button>
     </div>
   );
 }

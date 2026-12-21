@@ -55,6 +55,7 @@ export function SettingsScreen() {
         Encore keeps your data on this device. Setlists from <a className="link" href="https://www.setlist.fm" target="_blank" rel="noreferrer">setlist.fm</a>,
         scores from ESPN, places from <a className="link" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>, outlines from Natural Earth.
       </p>
+      <p className="hint faint" style={{ textAlign: 'center', margin: '6px 0 0' }}>Version {__APP_VERSION__}</p>
     </>
   );
 }
