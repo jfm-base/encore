@@ -3,7 +3,7 @@ import { leagueById, parseScoreboard, parseSummary, scoreboardUrl, summaryUrl, t
 import { km, locateVenue, plausible, searchPlaces } from '../core/geocode';
 import { matchGame, nameScore, normName, pickSetlist } from '../core/match';
 import { parseSearch, searchUrl, songCount, type RawSearch } from '../core/setlist';
-import { mainIndex } from '../core/stats';
+import { actDay, eventDays, mainIndex } from '../core/stats';
 import type { LiveEvent } from '../core/types';
 import { BATCH_SIZE, viaGitHubBatch, type Progress } from './lookup';
 import { useStore } from './store';
@@ -16,7 +16,11 @@ import { useStore } from './store';
  */
 
 /** One set to look up: the main act's (`act` is its performer index) or an opener's. */
-export interface SetJob { e: LiveEvent; act: number; main: boolean; artist: string }
+export interface SetJob {
+  e: LiveEvent; act: number; main: boolean; artist: string;
+  /** The day to search; unset for a festival act whose day isn't known (any day of the festival). */
+  date?: string;
+}
 
 /**
  * Every set still missing from past concerts and festivals: the main act's and
@@ -33,7 +37,7 @@ export function setlistCandidates(retry = false): SetJob[] {
       const main = i === m;
       const has = main ? e.setlist : p.setlist;
       const checked = main ? e.checked?.setlist : p.checked;
-      if (!has && (retry || !checked)) out.push({ e, act: i, main, artist: p.name });
+      if (!has && (retry || !checked)) out.push({ e, act: i, main, artist: p.name, date: e.kind === 'festival' ? actDay(e, p) : e.date });
     }
   }
   return out;
@@ -201,7 +205,7 @@ export async function bulkSetlists(plan: SetlistPlan, progress: Progress): Promi
     return !!p && (j.main ? !e.setlist : !p.setlist);
   });
   const key = (j: SetJob) => `${j.e.id}#${j.act}`;
-  const { out, stopped } = await runBatches(jobs.map((j) => ({ key: key(j), url: searchUrl({ artist: j.artist, date: j.e.date }) })), progress, 'Setlists');
+  const { out, stopped } = await runBatches(jobs.map((j) => ({ key: key(j), url: j.date ? searchUrl({ artist: j.artist, date: j.date }) : searchUrl({ artist: j.artist, year: j.e.date.slice(0, 4) }) })), progress, 'Setlists');
   const patches: Patches = {};
   const draft = drafter(patches);
   for (const j of jobs) {
@@ -212,7 +216,12 @@ export async function bulkSetlists(plan: SetlistPlan, progress: Progress): Promi
     const perf = p.performers![j.act];
     if (!perf) continue;
     const venue = useStore.getState().venues.find((v) => v.id === (p.venueId ?? cur.venueId));
-    const hit = r.ok ? pickSetlist(parseSearch(r.body as RawSearch).hits, cur, venue) : undefined;
+    const found = r.ok ? parseSearch(r.body as RawSearch).hits : [];
+    // A festival act: the show on one of the festival's days (preferring that venue), and note the day.
+    const days = cur.kind === 'festival' ? eventDays(cur) : undefined;
+    const hit = !days ? pickSetlist(found, cur, venue)
+      : pickSetlist(found.filter((h) => (j.date ? h.date === j.date : days.includes(h.date))).map((h) => ({ ...h, date: cur.date })), cur, venue);
+    if (hit && days) perf.day = found.find((h) => h.id === hit.id)?.date ?? perf.day;
     if (j.main) p.checked = { ...cur.checked, ...p.checked, setlist: stamp }; else perf.checked = stamp;
     if (!hit) { sum.notFound++; continue; }
     if (songCount(hit.setlist) > 0) {
@@ -325,4 +334,124 @@ export function locateVenues(progress: Progress): Promise<{ found: number; misse
     return { found, missed };
   })().finally(() => { locating = null; });
   return locating;
+}
+
+/* ---------------- Festival line-ups ---------------- */
+
+export interface LineupAct { name: string; mbid?: string; songs: number; hit: Hit }
+export interface FestivalLineup { days: Record<string, LineupAct[]>; venueFound: boolean }
+
+const lineupCache = new Map<string, FestivalLineup>();
+
+/**
+ * Everyone setlist.fm lists at a festival, day by day, for you to tick who you saw.
+ * The festival's setlist.fm venue is learned from an act you listed if it isn't
+ * known yet. Usually one or two GitHub job runs; big days take extra pages.
+ */
+export async function festivalLineup(id: string, progress: Progress, fresh = false): Promise<FestivalLineup> {
+  const st = () => useStore.getState();
+  let e = st().events.find((x) => x.id === id);
+  if (!e) throw new Error('Event not found.');
+  const days = eventDays(e);
+  const cacheKey = `${id}|${days.join(',')}`;
+  if (!fresh && lineupCache.has(cacheKey)) return lineupCache.get(cacheKey)!;
+  let venue = st().venues.find((v) => v.id === e!.venueId);
+
+  // 1. No setlist.fm venue yet: find one of your acts' shows during the festival, and take its venue.
+  if (!venue?.setlistfmId && e.performers.length) {
+    const asks = e.performers.slice(0, 3).map((p, i) => ({ key: `a${i}`, url: searchUrl({ artist: p.name, ...(p.day ? { date: p.day } : { year: e!.date.slice(0, 4) }) }) }));
+    const { out, stopped } = await runBatches(asks, progress, 'Finding the festival');
+    if (stopped) throw new Error(stopped);
+    const hits = [...out.values()].flatMap((r) => (r.ok ? parseSearch(r.body as RawSearch).hits : [])).filter((h) => days.includes(h.date) && h.venue.setlistfmId);
+    const best = hits.find((h) => !venue || nameScore(venue.city, h.venue.city) >= 0.6 || nameScore(venue.name, h.venue.name) >= 0.6) ?? (venue ? undefined : hits[0]);
+    if (best) {
+      if (!venue) useStore.getState().patchEvent(id, { venueId: st().upsertVenue(best.venue) });
+      else st().updateVenue(venue.id, { setlistfmId: best.venue.setlistfmId });
+      e = st().events.find((x) => x.id === id)!;
+      venue = st().venues.find((v) => v.id === e!.venueId);
+    }
+  }
+  if (!venue) throw new Error('Set the venue first (Edit), or add an act you saw, so the festival can be found on setlist.fm.');
+  const byVenue = !!venue.setlistfmId;
+  const url = (day: string, page: number) => byVenue ? searchUrl({ venueId: venue!.setlistfmId, date: day, page }) : searchUrl({ venue: venue!.name, city: venue!.city, date: day, page });
+
+  // 2. Each day's first page, then any further pages (20 shows a page; at most 15 pages a day).
+  const res: Record<string, Hit[]> = Object.fromEntries(days.map((d) => [d, []]));
+  const take = (day: string, r: { ok: boolean; body?: unknown } | undefined) => {
+    if (!r?.ok) return 1;
+    const p = parseSearch(r.body as RawSearch);
+    res[day].push(...p.hits);
+    return p.pages;
+  };
+  const first = await runBatches(days.map((d) => ({ key: `${d}#1`, url: url(d, 1) })), progress, 'Line-up');
+  if (first.stopped) throw new Error(first.stopped);
+  const more: { key: string; url: string }[] = [];
+  for (const d of days) {
+    const pages = Math.min(15, take(d, first.out.get(`${d}#1`)));
+    for (let pg = 2; pg <= pages; pg++) more.push({ key: `${d}#${pg}`, url: url(d, pg) });
+  }
+  if (more.length) {
+    const rest = await runBatches(more, progress, 'Line-up, more pages');
+    if (rest.stopped) throw new Error(rest.stopped);
+    for (const it of more) take(it.key.split('#')[0], rest.out.get(it.key));
+  }
+
+  const out: FestivalLineup = { days: {}, venueFound: byVenue };
+  for (const d of days) {
+    let hits = res[d].filter((h) => h.date === d);
+    if (!byVenue) hits = hits.filter((h) => nameScore(venue!.name, h.venue.name) >= 0.6);
+    const acts = new Map<string, LineupAct>();
+    for (const h of hits) {
+      const k = normName(h.artist);
+      const cur = acts.get(k);
+      if (!cur || (cur.songs === 0 && h.songCount > 0)) acts.set(k, { name: h.artist, mbid: h.mbid, songs: h.songCount, hit: h });
+    }
+    out.days[d] = [...acts.values()].sort((a, b) => b.songs - a.songs || a.name.localeCompare(b.name));
+  }
+  lineupCache.set(cacheKey, out);
+  return out;
+}
+
+/**
+ * Save who you saw at a festival: `picked` maps each day to the acts ticked from its
+ * line-up. Acts you untick on a day are removed; acts not on setlist.fm's list stay
+ * unless `drop` names them. Ratings and sets you already have are kept.
+ */
+export function saveFestivalPicks(id: string, lineup: FestivalLineup, picked: Record<string, Set<string>>, drop: Set<number>) {
+  const st = useStore.getState();
+  const e = st.events.find((x) => x.id === id);
+  if (!e) return;
+  let perf = e.performers.map((p) => ({ ...p }));
+  const removed = new Set<number>(drop);
+  const find = (day: string, a: LineupAct) => {
+    const k = normName(a.name);
+    return perf.findIndex((p, j) => !removed.has(j) && (actDay(e, p) === day || !p.day) && (normName(p.name) === k || (!!a.mbid && p.mbid === a.mbid)));
+  };
+  // Ticks first (so an act you had without a day gets the day you ticked it on), then unticks.
+  for (const [day, acts] of Object.entries(lineup.days)) {
+    const ticked = picked[day] ?? new Set();
+    for (const a of acts) {
+      if (!ticked.has(normName(a.name))) continue;
+      const i = find(day, a);
+      if (i >= 0) {
+        const p = perf[i];
+        p.day = day;
+        if (!p.mbid && a.mbid) p.mbid = a.mbid;
+        if (!p.setlist && a.songs > 0) p.setlist = a.hit.setlist;
+      } else {
+        perf.push({ name: a.name, role: 'support', day, ...(a.mbid ? { mbid: a.mbid } : {}), ...(a.songs > 0 ? { setlist: a.hit.setlist } : {}) });
+      }
+    }
+  }
+  for (const [day, acts] of Object.entries(lineup.days)) {
+    const ticked = picked[day] ?? new Set();
+    for (const a of acts) {
+      if (ticked.has(normName(a.name))) continue;
+      const i = find(day, a);
+      if (i >= 0) removed.add(i);
+    }
+  }
+  perf = perf.filter((_, j) => !removed.has(j));
+  st.patchEvent(id, { performers: perf });
+  return perf.length;
 }

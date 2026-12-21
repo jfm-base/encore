@@ -1,4 +1,4 @@
-import { emptyData, type AppData, type Settings } from './types';
+import { emptyData, type AppData, type LiveEvent, type Settings } from './types';
 
 /** Settings that belong to this device (secrets, sync state) and never travel in a backup. */
 export const DEVICE_SETTINGS = ['githubBackup', 'backupPassphrase', 'theme'] as const;
@@ -10,7 +10,7 @@ export const deviceSettings = (s: Settings): Pick<Settings, DeviceKey> => ({ git
  * Bump SCHEMA_VERSION and add a step to `migrate` when the shape changes; never
  * repurpose a field.
  */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 export const APP_ID = 'encore-events';
 
 export interface BackupFile {
@@ -43,5 +43,21 @@ export const fromBackup = (raw: unknown, keep: Pick<Settings, DeviceKey> = {}): 
   return { ...emptyData(), ...d, settings: { ...shared(d.settings ?? {}), ...keep } };
 };
 
+/** v2: a festival's set belongs to the act that played it (festivals have no main act). */
+const festivalSets = (e: LiveEvent): LiveEvent => {
+  if (e.kind !== 'festival' || !e.setlist) return e;
+  const norm = (s: string) => s.trim().toLowerCase();
+  let i = e.performers.findIndex((p) => norm(p.name) === norm(e.setlist!.artist));
+  if (i < 0) i = Math.max(0, e.performers.findIndex((p) => p.role === 'headliner'));
+  const performers = e.performers.length ? e.performers.map((p, j) => (j === i && !p.setlist ? { ...p, setlist: e.setlist } : p)) : [{ name: e.setlist.artist, role: 'headliner' as const, setlist: e.setlist }];
+  const { setlist: _s, ...rest } = e;
+  return { ...rest, performers };
+};
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const migrate = (_from: number, data: any): AppData => ({ ...data }) as AppData;
+export const migrate = (from: number, data: any): AppData => {
+  const d = { ...data } as AppData;
+  if (from < 2 && Array.isArray(d.events)) d.events = d.events.map(festivalSets);
+  return d;
+};
+export { festivalSets };

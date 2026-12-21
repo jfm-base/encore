@@ -16,11 +16,11 @@ import { SettingsScreen } from './ui/SettingsScreen';
 
 type Route =
   | { name: 'map' } | { name: 'events'; q?: string } | { name: 'passport' } | { name: 'settings' }
-  | { name: 'event'; id: string } | { name: 'venue'; id: string };
+  | { name: 'event'; id: string; day?: string } | { name: 'venue'; id: string };
 
 const parse = (h: string): Route => {
-  let m = h.match(/^#\/event\/(.+)$/);
-  if (m) return { name: 'event', id: decodeURIComponent(m[1]) };
+  let m = h.match(/^#\/event\/([^?]+)(?:\?day=(\d{4}-\d{2}-\d{2}))?$/);
+  if (m) return { name: 'event', id: decodeURIComponent(m[1]), day: m[2] };
   m = h.match(/^#\/venue\/(.+)$/);
   if (m) return { name: 'venue', id: decodeURIComponent(m[1]) };
   m = h.match(/^#\/events(?:\?q=(.*))?$/);
@@ -100,7 +100,7 @@ export default function App() {
       {route.name === 'events' && <EventsScreen query={route.q} />}
       {route.name === 'passport' && <PassportScreen />}
       {route.name === 'settings' && <SettingsScreen />}
-      {route.name === 'event' && <EventScreen key={route.id} id={route.id} />}
+      {route.name === 'event' && <EventScreen key={route.id} id={route.id} day={route.day} />}
       {route.name === 'venue' && <VenueScreen key={route.id} id={route.id} />}
 
       <nav className="tabbar">

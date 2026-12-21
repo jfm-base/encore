@@ -6,7 +6,7 @@ vi.mock('./lookup', () => ({ BATCH_SIZE: 200, viaGitHubBatch: (...a: unknown[]) 
 vi.mock('../core/geocode', async (orig) => ({ ...(await orig<typeof import('../core/geocode')>()), locateVenue: async () => undefined, searchPlaces: async () => [] }));
 
 const { useStore } = await import('./store');
-const { bulkSetlists, setlistCandidates, setlistPlan } = await import('./enrich');
+const { bulkSetlists, festivalLineup, saveFestivalPicks, setlistCandidates, setlistPlan } = await import('./enrich');
 
 const show = (artist: string, songs: string[], venue = { id: 'v-pall', name: 'Palladium' }) => ({
   id: `id-${artist}`, eventDate: '06-02-2026', url: `https://setlist.fm/${artist}`, artist: { name: artist, mbid: `mb-${artist}` },
@@ -76,6 +76,43 @@ describe('bulk setlists with openers', () => {
     await bulkSetlists(setlistPlan(), () => {});
     const e = useStore.getState().events[0];
     expect(e.performers).toHaveLength(1);
-    expect(e.setlist?.artist).toBe('All Time Low');
+    expect(e.setlist).toBeUndefined();
+    expect(e.performers[0].setlist?.artist).toBe('All Time Low');
+    expect(e.performers[0].day).toBe('2026-02-06');
+  });
+
+  it('a multi-day festival act is searched across the festival and gets its day', async () => {
+    useStore.setState({ events: [ev({ kind: 'festival', date: '2026-02-05', endDate: '2026-02-07', venueId: 'pall' })], venues: [{ id: 'pall', name: 'Palladium', city: 'Köln', setlistfmId: 'v-pall' }] });
+    await bulkSetlists(setlistPlan(), () => {});
+    expect(asked[0]).toContain('year=2026');
+    const p = useStore.getState().events[0].performers[0];
+    expect(p.day).toBe('2026-02-06');
+    expect(p.setlist?.artist).toBe('All Time Low');
+  });
+});
+
+describe('festival line-up', () => {
+  const fest = () => ev({ kind: 'festival', title: 'Winter Fest', date: '2026-02-05', endDate: '2026-02-06', venueId: 'pall',
+    performers: [{ name: 'All Time Low', role: 'headliner' }, { name: 'Local Heroes', role: 'support', day: '2026-02-06' }, { name: 'Gone Act', role: 'support', day: '2026-02-06' }] });
+
+  it('lists each day\'s acts, learning the festival venue from an act you listed', async () => {
+    useStore.setState({ events: [fest()], venues: [{ id: 'pall', name: 'Palladium', city: 'Köln' }] });
+    const l = await festivalLineup('atl', () => {});
+    expect(l.venueFound).toBe(true);
+    expect(useStore.getState().venues[0].setlistfmId).toBe('v-pall');
+    expect(l.days['2026-02-05']).toEqual([]);
+    expect(l.days['2026-02-06'].map((a) => a.name)).toEqual(['All Time Low', 'Mayday Parade', 'Grayscale']);
+  });
+
+  it('saves only the acts you ticked, keeping yours and dropping the ones you untick', async () => {
+    useStore.setState({ events: [fest()], venues: [{ id: 'pall', name: 'Palladium', city: 'Köln', setlistfmId: 'v-pall' }] });
+    const l = await festivalLineup('atl', () => {}, true);
+    // Grayscale was yours without a day; you untick it, so it goes.
+    useStore.getState().patchEvent('atl', { performers: [...useStore.getState().events[0].performers, { name: 'Grayscale', role: 'support' }] });
+    saveFestivalPicks('atl', l, { '2026-02-06': new Set(['all time low', 'mayday parade']) }, new Set([2]));
+    const e = useStore.getState().events[0];
+    expect(e.performers.map((p) => [p.name, p.day, !!p.setlist])).toEqual([
+      ['All Time Low', '2026-02-06', true], ['Local Heroes', '2026-02-06', false], ['Mayday Parade', '2026-02-06', true],
+    ]);
   });
 });

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { del, get, set } from 'idb-keyval';
-import { deviceSettings, fromBackup, migrate, SCHEMA_VERSION } from '../core/io';
+import { deviceSettings, festivalSets, fromBackup, migrate, SCHEMA_VERSION } from '../core/io';
 import { isSampleId, sampleData } from '../core/sample';
 import { emptyData, type AppData, type LiveEvent, type Settings, type Venue } from '../core/types';
 
@@ -64,7 +64,7 @@ export const useStore = create<Store>()(
         const id = input.id ?? uid();
         setState((s) => {
           const prev = s.events.find((e) => e.id === id);
-          const e: LiveEvent = { ...input, id, createdAt: prev?.createdAt ?? now, updatedAt: now } as LiveEvent;
+          const e: LiveEvent = festivalSets({ ...input, id, createdAt: prev?.createdAt ?? now, updatedAt: now } as LiveEvent);
           const events = prev ? s.events.map((x) => (x.id === id ? e : x)) : [...s.events, e];
           return { events, venues: prune(events, s.venues) };
         });
@@ -116,7 +116,7 @@ export const useStore = create<Store>()(
           }
           const id = event.id ?? uid();
           ids.push(id);
-          return { ...event, id, venueId, createdAt: now, updatedAt: now } as LiveEvent;
+          return festivalSets({ ...event, id, venueId, createdAt: now, updatedAt: now } as LiveEvent);
         });
         setState((s) => {
           const events = [...s.events, ...added];

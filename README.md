@@ -16,6 +16,9 @@ Open it in Safari, then Share → Add to Home Screen.
 - **Setlists from setlist.fm**: search by artist and date (or whole year), pick the show, and the
   artist, date, venue, tour and full setlist (sets, encores, covers, guests, tape intros) fill in.
   You can also type or paste a setlist yourself.
+- **Festivals, day by day**: a festival lists once per day in Events. On its page, **Choose from
+  the line-up** shows everyone setlist.fm has at the festival each day; tick who you saw and only
+  those are added, each with their set and rating. Bulk lookups never add festival acts.
 - **Openers get their own set**: every support act on a night has its own setlist (fetched from
   setlist.fm or typed in) and its own rating, on the same event as the headliner. The night counts
   once for shows, spending and the map; openers count in Passport's artists seen, most seen and

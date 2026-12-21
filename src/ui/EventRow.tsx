@@ -1,25 +1,31 @@
 import { formatMonthDay } from '../core/dates';
 import { outcome } from '../core/espn';
 import { songCount } from '../core/setlist';
-import { eventTitle, setlists } from '../core/stats';
+import { actDay, eventDays, eventTitle, setlists } from '../core/stats';
 import { KIND_COLOR, KIND_LABEL, type LiveEvent, type Venue } from '../core/types';
 import { useStore } from '../state/store';
 
-export function EventRow({ e, first, showYear }: { e: LiveEvent; first?: boolean; showYear?: boolean }) {
+/** One event, or with `day` one day of a festival (its acts that day). */
+export function EventRow({ e, first, showYear, day }: { e: LiveEvent; first?: boolean; showYear?: boolean; day?: string }) {
   const venue = useStore((s) => s.venues.find((v) => v.id === e.venueId));
-  const md = formatMonthDay(e.date);
+  const md = formatMonthDay(day ?? e.date);
   const o = outcome(e.boxScore, e.rootingFor);
-  const songs = setlists(e).reduce((n, s) => n + songCount(s), 0);
+  const days = day ? eventDays(e) : [];
+  const seen = day ? e.performers.filter((p) => actDay(e, p) === day) : [];
+  const songs = day ? seen.reduce((n, p) => n + songCount(p.setlist), 0) : setlists(e).reduce((n, s) => n + songCount(s), 0);
+  const sub = day
+    ? [`Day ${days.indexOf(day) + 1} of ${days.length}`, seen.length ? seen.map((p) => p.name).slice(0, 3).join(', ') + (seen.length > 3 ? ` +${seen.length - 3}` : '') : venue?.name].filter(Boolean).join(' · ')
+    : subtitle(e, venue);
   return (
-    <a className="row tap ev-row" href={`#/event/${encodeURIComponent(e.id)}`} style={{ borderTop: first ? 0 : undefined }}>
+    <a className="row tap ev-row" href={`#/event/${encodeURIComponent(e.id)}${day ? `?day=${day}` : ''}`} style={{ borderTop: first ? 0 : undefined }}>
       <div className="datebox" style={{ ['--k' as string]: KIND_COLOR[e.kind] }}>
         <div className="m">{md.month}</div>
         <div className="d">{md.day}</div>
-        {showYear && <div className="y">{e.date.slice(0, 4)}</div>}
+        {showYear && <div className="y">{(day ?? e.date).slice(0, 4)}</div>}
       </div>
       <div className="main">
         <div className="title">{eventTitle(e)}</div>
-        <div className="subtitle">{subtitle(e, venue)}</div>
+        <div className="subtitle">{sub}</div>
       </div>
       <div className="end">
         {e.boxScore && <div className={`score ${o ?? ''}`}>{scoreLine(e)}</div>}

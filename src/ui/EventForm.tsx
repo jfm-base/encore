@@ -237,7 +237,8 @@ export function EventForm({ existing, defaultKind, onClose, onSaved }: { existin
         <div className="field"><span className="lbl">Rating</span><Stars value={e.rating} onChange={(v) => set('rating', v)} size={30} /></div>
         <label className="field"><span className="lbl">Notes</span><textarea className="input" value={e.notes ?? ''} onChange={(x) => set('notes', x.target.value || undefined)} placeholder="Highlights, weather, who you met…" /></label>
 
-        {!sports && (
+        {e.kind === 'festival' && <p className="hint" style={{ margin: '18px 4px 0' }}>Each act's set and rating go on the festival's page: after saving, use <b>Choose from the line-up</b> there to tick who you saw each day.</p>}
+        {!sports && e.kind !== 'festival' && (
           <>
             <div className="section-title">{e.kind === 'theatre' || e.kind === 'classical' ? 'Programme' : 'Setlist'}</div>
             {fetchedSetlist ? (

@@ -3,7 +3,9 @@ import { dateRangeLabel, formatDate, formatTime, relativeDays, today } from '../
 import { leagueById, outcome } from '../core/espn';
 import { flag, int, money } from '../core/format';
 import { parseManualSetlist, setLabel, setlistToText, songCount } from '../core/setlist';
-import { acts, eventTitle, type Act } from '../core/stats';
+import { actDay, acts, eventDays, eventTitle, type Act } from '../core/stats';
+import { dayChip, dayLong, LineupSheet } from './Lineup';
+import { plural } from '../core/format';
 import { KIND_COLOR, KIND_LABEL, type BoxScore, type LiveEvent, type Performer, type Setlist } from '../core/types';
 import { useStore } from '../state/store';
 import { Sheet, Stars, toast, toastUndo } from './common';
@@ -11,10 +13,11 @@ import { EventForm, refineVenue } from './EventForm';
 import { GameFinder, SetlistFinder } from './Finders';
 import { Icon } from './icons';
 
-export function EventScreen({ id }: { id: string }) {
+export function EventScreen({ id, day }: { id: string; day?: string }) {
   const e = useStore((s) => s.events.find((x) => x.id === id));
   const venue = useStore((s) => s.venues.find((v) => v.id === e?.venueId));
-  const [sheet, setSheet] = useState<null | 'edit' | 'setlist' | 'game'>(null);
+  const [sheet, setSheet] = useState<null | 'edit' | 'setlist' | 'game' | 'lineup'>(null);
+  const [pickedDay, setDay] = useState(day);
   if (!e) return <div className="empty"><h2>Event not found</h2><p>It may have been deleted.</p><a className="btn" href="#/events">All events</a></div>;
 
   const patch = (p: Partial<LiveEvent>) => useStore.getState().patchEvent(e.id, p);
@@ -26,6 +29,12 @@ export function EventScreen({ id }: { id: string }) {
   const lineup = acts(e);
   const main = lineup.find((a) => a.main);
   const others = lineup.filter((a) => !a.main);
+  const fest = e.kind === 'festival';
+  const days = eventDays(e);
+  const selDay = pickedDay && days.includes(pickedDay) ? pickedDay : days[0];
+  const dayOf = (a: Act) => actDay(e, e.performers[a.index]);
+  const dayActs = others.filter((a) => dayOf(a) === selDay);
+  const undated = others.filter((a) => !dayOf(a));
 
   const del = () => {
     const undo = useStore.getState().deleteEvent(e.id);
@@ -38,8 +47,9 @@ export function EventScreen({ id }: { id: string }) {
       <div className="ev-hero">
         <div className="kind-label"><span className="kind-dot" style={{ background: KIND_COLOR[e.kind] }} />{KIND_LABEL[e.kind]}{e.league ? ` · ${leagueById(e.league)?.label ?? e.league}` : ''}</div>
         {/* Openers follow the headliner in the title, unless the night has a name of its own (a festival). */}
-        <h2>{eventTitle(e)}{support.length > 0 && !e.title && <span className="ev-with"> with {listNames(support.map((p) => p.name))}</span>}</h2>
-        {e.kind !== 'sports' && e.title && headliners.length > 0 && <div className="ev-sub">{headliners.map((p) => p.name).join(' & ')}{support.length > 0 && <span className="muted"> with {listNames(support.map((p) => p.name))}</span>}</div>}
+        <h2>{eventTitle(e)}{support.length > 0 && !e.title && !fest && <span className="ev-with"> with {listNames(support.map((p) => p.name))}</span>}</h2>
+        {fest && others.length > 0 && <div className="ev-sub">{plural(others.length, 'act')} you saw{days.length > 1 ? ` over ${days.length} days` : ''}</div>}
+        {!fest && e.kind !== 'sports' && e.title && headliners.length > 0 && <div className="ev-sub">{headliners.map((p) => p.name).join(' & ')}{support.length > 0 && <span className="muted"> with {listNames(support.map((p) => p.name))}</span>}</div>}
         {e.tour && <div className="ev-sub muted">{e.tour}</div>}
         <div className="ev-when">
           {dateRangeLabel(e.date, e.endDate)}{e.time ? ` · ${formatTime(e.time)}` : ''}
@@ -71,20 +81,45 @@ export function EventScreen({ id }: { id: string }) {
       <TicketStub e={e} />
 
       <div className="card card-pad rating-card">
-        <span className="muted">{upcoming ? 'Looking forward to it?' : others.length && main && e.kind === 'concert' ? `How was ${main.name}?` : 'How was it?'}</span>
+        <span className="muted">{upcoming ? 'Looking forward to it?' : fest ? 'How was the festival?' : others.length && main && e.kind === 'concert' ? `How was ${main.name}?` : 'How was it?'}</span>
         <Stars value={e.rating} onChange={(v) => patch({ rating: v })} size={28} />
       </div>
 
       {e.setlist && <SetlistCard s={e.setlist} title={others.length && main ? `${main.name}'s set` : undefined} onRemove={() => { patch({ setlist: undefined }); toast('Setlist removed'); }} />}
-      {!e.setlist && music && (
+      {!e.setlist && music && !fest && (
         <button className="finder-btn" onClick={() => setSheet('setlist')}>
           <Icon.music /><div><b>{others.length && main ? `Add ${main.name}'s setlist` : 'Add the setlist'}</b><span>{upcoming ? 'Available on setlist.fm after the show' : 'From setlist.fm, or type it in Edit'}</span></div>
         </button>
       )}
 
-      {music && !upcoming && others.length > 0 && (
+      {fest && !upcoming && (
         <>
-          <div className="section-title">{e.kind === 'festival' ? 'Also on the bill' : others.length > 1 ? 'Openers' : 'Opener'}</div>
+          <div className="section-title">Who you saw</div>
+          {days.length > 1 && (
+            <div className="chips fest-days">
+              {days.map((d) => {
+                const n = others.filter((a) => dayOf(a) === d).length;
+                return <button key={d} className={`chip ${d === selDay ? 'on' : ''}`} onClick={() => setDay(d)}>{dayChip(d)}{n ? <span className="chip-n">{n}</span> : null}</button>;
+              })}
+            </div>
+          )}
+          {dayActs.map((a) => <ActCard key={`${a.index}-${a.name}`} e={e} act={a} />)}
+          <button className="finder-btn fest-pick" onClick={() => setSheet('lineup')}>
+            <Icon.music /><div><b>{dayActs.length ? 'Change who you saw' : 'Choose from the line-up'}</b><span>Tick the acts you saw on {dayLong(selDay)}, from setlist.fm</span></div>
+          </button>
+          {undated.length > 0 && (
+            <>
+              <div className="section-title">Day not set</div>
+              {undated.map((a) => <ActCard key={`${a.index}-${a.name}`} e={e} act={a} />)}
+            </>
+          )}
+        </>
+      )}
+      {sheet === 'lineup' && <LineupSheet e={e} day={selDay} onClose={() => setSheet(null)} />}
+
+      {music && !fest && !upcoming && others.length > 0 && (
+        <>
+          <div className="section-title">{others.length > 1 ? 'Openers' : 'Opener'}</div>
           {others.map((a) => <ActCard key={`${a.index}-${a.name}`} e={e} act={a} />)}
         </>
       )}
@@ -217,7 +252,13 @@ function ActCard({ e, act }: { e: LiveEvent; act: Act }) {
       <div className="act-head">
         <div className="main">
           <div className="title">{act.name}</div>
-          <div className="subtitle">{e.kind === 'festival' ? 'Also played' : ROLE[act.role]}{s ? ` · ${n} songs` : ''}</div>
+          <div className="subtitle">{e.kind === 'festival' ? 'Festival set' : ROLE[act.role]}{s ? ` · ${n} songs` : ''}</div>
+          {e.kind === 'festival' && eventDays(e).length > 1 && (
+            <select className="act-day" aria-label="Day" value={e.performers[act.index]?.day ?? ''} onChange={(x) => update({ day: x.target.value || undefined })}>
+              <option value="">Day not set</option>
+              {eventDays(e).map((d) => <option key={d} value={d}>{dayLong(d)}</option>)}
+            </select>
+          )}
         </div>
         <Stars value={act.rating} onChange={(v) => update({ rating: v })} size={20} />
       </div>
@@ -246,10 +287,10 @@ function ActCard({ e, act }: { e: LiveEvent; act: Act }) {
         </div>
       )}
       {sheet === 'find' && (
-        <SetlistFinder artist={act.name} date={e.date} onClose={() => setSheet(null)} onPick={(h) => {
+        <SetlistFinder artist={act.name} date={actDay(e, e.performers[act.index] ?? {}) ?? e.date} onClose={() => setSheet(null)} onPick={(h) => {
           setSheet(null);
           if (!h.setlist.sets.length) { update({ checked: new Date().toISOString() }); toast('setlist.fm has no songs for their set yet'); return; }
-          update({ setlist: h.setlist, ...(h.mbid ? { mbid: h.mbid } : {}) });
+          update({ setlist: h.setlist, ...(h.mbid ? { mbid: h.mbid } : {}), ...(e.kind === 'festival' && eventDays(e).includes(h.date) ? { day: h.date } : {}) });
           setOpen(true);
           toast(`${act.name}: ${songCount(h.setlist)} songs added`);
         }} />

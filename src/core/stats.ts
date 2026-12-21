@@ -9,12 +9,33 @@ export const isUpcoming = (e: LiveEvent, today: string) => e.date > today;
 export const byDateDesc = (a: LiveEvent, b: LiveEvent) => b.date.localeCompare(a.date) || (b.time ?? '').localeCompare(a.time ?? '');
 export const byDateAsc = (a: LiveEvent, b: LiveEvent) => -byDateDesc(a, b);
 
-/** The act the night is billed under: its set and rating are the event's own. */
-export const mainIndex = (e: Pick<LiveEvent, 'performers'>) => {
+/** The act a night is billed under (first headliner, else first act). */
+const billIndex = (e: Pick<LiveEvent, 'performers'>) => {
   const i = e.performers.findIndex((p) => p.role === 'headliner');
   return i >= 0 ? i : e.performers.length ? 0 : -1;
 };
-export const headliner = (e: LiveEvent) => e.performers[mainIndex(e)]?.name;
+/**
+ * The act whose set and rating are the event's own `setlist` and `rating`. A
+ * festival has none: every act you saw keeps its own, and the rating is the festival's.
+ */
+export const mainIndex = (e: Pick<LiveEvent, 'performers'> & { kind?: Kind }) => (e.kind === 'festival' ? -1 : billIndex(e));
+export const headliner = (e: LiveEvent) => e.performers[billIndex(e)]?.name;
+
+/** The days of a festival (or any multi-day event), first to last; at most two weeks. */
+export function eventDays(e: Pick<LiveEvent, 'date' | 'endDate'>): string[] {
+  const out = [e.date];
+  if (!e.endDate || e.endDate <= e.date) return out;
+  const d = new Date(`${e.date}T12:00:00Z`);
+  while (out.length < 14) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    const iso = d.toISOString().slice(0, 10);
+    if (iso > e.endDate) break;
+    out.push(iso);
+  }
+  return out;
+}
+/** The day an act played: its own, or the event's only day. */
+export const actDay = (e: Pick<LiveEvent, 'date' | 'endDate'>, p: Pick<Performer, 'day'>) => p.day ?? (eventDays(e).length === 1 ? e.date : undefined);
 
 export interface Act { index: number; name: string; role: Performer['role']; main: boolean; setlist?: Setlist; rating?: number }
 /** Everyone who played, in billing order (openers after the main act), each with their own set and rating. */

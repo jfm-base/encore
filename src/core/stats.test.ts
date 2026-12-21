@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { fromBackup, toBackup } from './io';
 import { sampleData } from './sample';
 import { makeFx } from './fx';
-import { acts, computeStats, mainIndex, pins, setlists } from './stats';
+import { actDay, acts, computeStats, eventDays, mainIndex, pins, setlists } from './stats';
+import { migrate } from './io';
 import type { AppData } from './types';
 
 const data = (): AppData => ({ ...sampleData(), settings: { currency: 'EUR', githubBackup: { enabled: true, owner: 'o', repo: 'r', token: 'secret' }, backupPassphrase: 'pw' } });
@@ -37,6 +38,19 @@ describe('stats', () => {
     expect(setlists(e).map((s) => s.artist)).toEqual(['Ochre']);
     expect(mainIndex({ performers: [{ name: 'Opener', role: 'support' }, { name: 'Star', role: 'headliner' }] })).toBe(1);
     expect(mainIndex({ performers: [{ name: 'Solo', role: 'support' }] })).toBe(0);
+  });
+
+  it('festivals: days, no main act, and old festival sets move onto their act', () => {
+    expect(eventDays({ date: '2023-06-30', endDate: '2023-07-02' })).toEqual(['2023-06-30', '2023-07-01', '2023-07-02']);
+    expect(actDay({ date: '2023-06-30' }, {})).toBe('2023-06-30');
+    expect(actDay({ date: '2023-06-30', endDate: '2023-07-01' }, {})).toBeUndefined();
+    const set = { source: 'manual' as const, artist: 'Ochre', fetchedAt: '', sets: [{ songs: [{ name: 'A' }] }] };
+    const old = { ...data().events.find((x) => x.id === 's5')!, setlist: set };
+    const [e] = migrate(1, { events: [old], venues: [], settings: {} }).events;
+    expect(e.setlist).toBeUndefined();
+    expect(e.performers.find((p) => p.name === 'Ochre')?.setlist).toEqual(set);
+    expect(mainIndex(e)).toBe(-1);
+    expect(acts(e).every((a) => !a.main)).toBe(true);
   });
 
   it('filters by year', () => {

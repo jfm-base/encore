@@ -55,6 +55,8 @@ export interface Performer {
   rating?: number;
   /** When a bulk lookup last found no setlist for this act. */
   checked?: string;
+  /** At a festival: the day you saw them. */
+  day?: ISODate;
 }
 
 export interface Seat {

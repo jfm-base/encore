@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { today } from '../core/dates';
 import { flag, plural } from '../core/format';
 import { locateVenue } from '../core/geocode';
-import { byDateAsc, byDateDesc, eventTitle, setlists } from '../core/stats';
+import { actDay, byDateDesc, eventDays, eventTitle, setlists } from '../core/stats';
 import type { Kind, LiveEvent, Venue } from '../core/types';
 import { useStore } from '../state/store';
 import { Empty, KindChips, toast } from './common';
@@ -19,6 +19,8 @@ const haystack = (e: LiveEvent, v?: Venue) => [
   v?.name, v?.city, v?.country,
   ...setlists(e).flatMap((sl) => sl.sets.flatMap((s) => s.songs.map((x) => x.name))),
 ].filter(Boolean).join(' \n ').toLowerCase();
+
+interface Row { e: LiveEvent; day?: string; date: string }
 
 export function EventsScreen({ query }: { query?: string }) {
   const events = useStore((s) => s.events);
@@ -37,9 +39,18 @@ export function EventsScreen({ query }: { query?: string }) {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return events.filter((e) => (kind === 'all' || e.kind === kind) && (!words.length || words.every((w) => haystack(e, vmap.get(e.venueId ?? '')).includes(w))));
   }, [events, q, kind, vmap]);
-  const upcoming = list.filter((e) => e.date > now).sort(byDateAsc);
-  const past = list.filter((e) => e.date <= now).sort(byDateDesc);
-  const years = [...new Set(past.map((e) => e.date.slice(0, 4)))];
+  // A festival shows once per day you were there.
+  const rows = useMemo(() => list.flatMap((e): Row[] => {
+    // Once you've ticked who you saw, only the days you were there.
+    const all = e.kind === 'festival' ? eventDays(e) : [];
+    const seen = all.filter((day) => e.performers.some((p) => actDay(e, p) === day));
+    const d = seen.length ? seen : all;
+    return all.length > 1 ? d.map((day) => ({ e, day, date: day })) : [{ e, date: e.date }];
+  }), [list]);
+  const byRow = (a: Row, b: Row) => b.date.localeCompare(a.date) || byDateDesc(a.e, b.e);
+  const upcoming = rows.filter((r) => r.date > now).sort((a, b) => -byRow(a, b));
+  const past = rows.filter((r) => r.date <= now).sort(byRow);
+  const years = [...new Set(past.map((r) => r.date.slice(0, 4)))];
 
   if (!events.length) return <Empty title="No events yet"><p>Tap + to add a show you've been to.</p></Empty>;
 
@@ -54,15 +65,15 @@ export function EventsScreen({ query }: { query?: string }) {
       {upcoming.length > 0 && (
         <>
           <div className="section-title">Upcoming</div>
-          <div className="card">{upcoming.map((e, i) => <EventRow key={e.id} e={e} first={i === 0} showYear />)}</div>
+          <div className="card">{upcoming.map((r, i) => <EventRow key={r.e.id + (r.day ?? '')} e={r.e} day={r.day} first={i === 0} showYear />)}</div>
         </>
       )}
       {years.map((y) => {
-        const ev = past.filter((e) => e.date.startsWith(y));
+        const ev = past.filter((r) => r.date.startsWith(y));
         return (
           <div key={y}>
             <div className="section-head"><span className="section-title">{y}</span><span className="faint" style={{ fontSize: 13 }}>{ev.length}</span></div>
-            <div className="card">{ev.map((e, i) => <EventRow key={e.id} e={e} first={i === 0} />)}</div>
+            <div className="card">{ev.map((r, i) => <EventRow key={r.e.id + (r.day ?? '')} e={r.e} day={r.day} first={i === 0} />)}</div>
           </div>
         );
       })}
