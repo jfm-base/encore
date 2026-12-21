@@ -1,7 +1,7 @@
 import { formatMonthDay } from '../core/dates';
 import { outcome } from '../core/espn';
 import { songCount } from '../core/setlist';
-import { eventTitle } from '../core/stats';
+import { eventTitle, setlists } from '../core/stats';
 import { KIND_COLOR, KIND_LABEL, type LiveEvent, type Venue } from '../core/types';
 import { useStore } from '../state/store';
 
@@ -9,7 +9,7 @@ export function EventRow({ e, first, showYear }: { e: LiveEvent; first?: boolean
   const venue = useStore((s) => s.venues.find((v) => v.id === e.venueId));
   const md = formatMonthDay(e.date);
   const o = outcome(e.boxScore, e.rootingFor);
-  const songs = songCount(e.setlist);
+  const songs = setlists(e).reduce((n, s) => n + songCount(s), 0);
   return (
     <a className="row tap ev-row" href={`#/event/${encodeURIComponent(e.id)}`} style={{ borderTop: first ? 0 : undefined }}>
       <div className="datebox" style={{ ['--k' as string]: KIND_COLOR[e.kind] }}>

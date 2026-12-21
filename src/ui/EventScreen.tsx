@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { dateRangeLabel, formatDate, formatTime, relativeDays, today } from '../core/dates';
 import { leagueById, outcome } from '../core/espn';
 import { flag, int, money } from '../core/format';
-import { setLabel, songCount } from '../core/setlist';
-import { eventTitle } from '../core/stats';
-import { KIND_COLOR, KIND_LABEL, type BoxScore, type LiveEvent, type Setlist } from '../core/types';
+import { parseManualSetlist, setLabel, setlistToText, songCount } from '../core/setlist';
+import { acts, eventTitle, type Act } from '../core/stats';
+import { KIND_COLOR, KIND_LABEL, type BoxScore, type LiveEvent, type Performer, type Setlist } from '../core/types';
 import { useStore } from '../state/store';
-import { Stars, toast, toastUndo } from './common';
+import { Sheet, Stars, toast, toastUndo } from './common';
 import { EventForm, refineVenue } from './EventForm';
 import { GameFinder, SetlistFinder } from './Finders';
 import { Icon } from './icons';
@@ -23,6 +23,9 @@ export function EventScreen({ id }: { id: string }) {
   const headliners = e.performers.filter((p) => p.role === 'headliner');
   const support = e.performers.filter((p) => p.role !== 'headliner');
   const o = outcome(e.boxScore, e.rootingFor);
+  const lineup = acts(e);
+  const main = lineup.find((a) => a.main);
+  const others = lineup.filter((a) => !a.main);
 
   const del = () => {
     const undo = useStore.getState().deleteEvent(e.id);
@@ -68,15 +71,22 @@ export function EventScreen({ id }: { id: string }) {
       <TicketStub e={e} />
 
       <div className="card card-pad rating-card">
-        <span className="muted">{upcoming ? 'Looking forward to it?' : 'How was it?'}</span>
+        <span className="muted">{upcoming ? 'Looking forward to it?' : others.length && main && e.kind === 'concert' ? `How was ${main.name}?` : 'How was it?'}</span>
         <Stars value={e.rating} onChange={(v) => patch({ rating: v })} size={28} />
       </div>
 
-      {e.setlist && <SetlistCard s={e.setlist} onRemove={() => { patch({ setlist: undefined }); toast('Setlist removed'); }} />}
+      {e.setlist && <SetlistCard s={e.setlist} title={others.length && main ? `${main.name}'s set` : undefined} onRemove={() => { patch({ setlist: undefined }); toast('Setlist removed'); }} />}
       {!e.setlist && music && (
         <button className="finder-btn" onClick={() => setSheet('setlist')}>
-          <Icon.music /><div><b>Add the setlist</b><span>{upcoming ? 'Available on setlist.fm after the show' : 'From setlist.fm, or type it in Edit'}</span></div>
+          <Icon.music /><div><b>{others.length && main ? `Add ${main.name}'s setlist` : 'Add the setlist'}</b><span>{upcoming ? 'Available on setlist.fm after the show' : 'From setlist.fm, or type it in Edit'}</span></div>
         </button>
+      )}
+
+      {music && !upcoming && others.length > 0 && (
+        <>
+          <div className="section-title">{e.kind === 'festival' ? 'Also on the bill' : others.length > 1 ? 'Openers' : 'Opener'}</div>
+          {others.map((a) => <ActCard key={`${a.index}-${a.name}`} e={e} act={a} />)}
+        </>
       )}
 
       {e.boxScore && e.boxScore.source === 'espn' && <BoxScoreCard b={e.boxScore} rooting={e.rootingFor} />}
@@ -143,15 +153,27 @@ function TicketStub({ e }: { e: LiveEvent }) {
   );
 }
 
-function SetlistCard({ s, onRemove }: { s: Setlist; onRemove: () => void }) {
-  let n = 0;
+function SetlistCard({ s, title, onRemove }: { s: Setlist; title?: string; onRemove: () => void }) {
   const [confirm, setConfirm] = useState(false);
   return (
     <div className="card setlist">
       <div className="card-head">
-        <div><h2 className="card-title">Setlist</h2><div className="sub muted">{songCount(s)} songs{s.tour ? ` · ${s.tour}` : ''}</div></div>
+        <div><h2 className="card-title">{title ?? 'Setlist'}</h2><div className="sub muted">{songCount(s)} songs{s.tour ? ` · ${s.tour}` : ''}</div></div>
         {s.url && <a className="link small-link" href={s.url} target="_blank" rel="noreferrer">setlist.fm <Icon.ext /></a>}
       </div>
+      <SetlistSongs s={s} />
+      <div className="card-foot">
+        {s.source === 'setlist.fm' ? <span className="faint">From setlist.fm, {formatDate(s.fetchedAt.slice(0, 10))}</span> : <span className="faint">Entered by hand</span>}
+        <button className="link" onClick={() => (confirm ? onRemove() : setConfirm(true))}>{confirm ? 'Tap to remove' : 'Remove'}</button>
+      </div>
+    </div>
+  );
+}
+
+function SetlistSongs({ s }: { s: Setlist }) {
+  let n = 0;
+  return (
+    <>
       {s.sets.map((set, i) => (
         <div key={i} className="set">
           {(s.sets.length > 1 || set.encore || set.name) && <div className="set-name">{setLabel(set, i, s.sets)}</div>}
@@ -170,11 +192,91 @@ function SetlistCard({ s, onRemove }: { s: Setlist; onRemove: () => void }) {
           </ol>
         </div>
       ))}
-      <div className="card-foot">
-        {s.source === 'setlist.fm' ? <span className="faint">From setlist.fm, {formatDate(s.fetchedAt.slice(0, 10))}</span> : <span className="faint">Entered by hand</span>}
-        <button className="link" onClick={() => (confirm ? onRemove() : setConfirm(true))}>{confirm ? 'Tap to remove' : 'Remove'}</button>
+    </>
+  );
+}
+
+const ROLE: Record<Performer['role'], string> = { headliner: 'Co-headliner', support: 'Opener', guest: 'Special guest' };
+
+/** An opener (or other act on the bill) with its own rating and set. */
+function ActCard({ e, act }: { e: LiveEvent; act: Act }) {
+  const [open, setOpen] = useState(false);
+  const [sheet, setSheet] = useState<null | 'find' | 'type'>(null);
+  const [confirm, setConfirm] = useState(false);
+  const s = act.setlist;
+  const update = (p: Partial<Performer>) => {
+    const cur = useStore.getState().events.find((x) => x.id === e.id);
+    if (!cur) return;
+    useStore.getState().patchEvent(e.id, { performers: cur.performers.map((x, i) => (i === act.index ? { ...x, ...p } : x)) });
+  };
+  const n = songCount(s);
+  return (
+    <div className="card act">
+      <div className="act-head">
+        <div className="main">
+          <div className="title">{act.name}</div>
+          <div className="subtitle">{e.kind === 'festival' ? 'Also played' : ROLE[act.role]}{s ? ` · ${n} songs` : ''}</div>
+        </div>
+        <Stars value={act.rating} onChange={(v) => update({ rating: v })} size={20} />
       </div>
+      {s && (
+        <>
+          <button className="row more-row" onClick={() => setOpen(!open)}>
+            <div className="main"><div className="title" style={{ fontSize: 15 }}>{open ? 'Hide the set' : `Show the set (${n} songs)`}</div></div>
+          </button>
+          {open && (
+            <div className="setlist">
+              <SetlistSongs s={s} />
+              <div className="card-foot">
+                {s.source === 'setlist.fm'
+                  ? <a className="link small-link" href={s.url} target="_blank" rel="noreferrer">setlist.fm <Icon.ext /></a>
+                  : <button className="link" onClick={() => setSheet('type')}>Edit</button>}
+                <button className="link" onClick={() => (confirm ? (update({ setlist: undefined }), setConfirm(false), toast('Set removed')) : setConfirm(true))}>{confirm ? 'Tap to remove' : 'Remove'}</button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+      {!s && (
+        <div className="act-actions">
+          <button className="link" onClick={() => setSheet('find')}><Icon.music /> Find their set on setlist.fm</button>
+          <button className="link" onClick={() => setSheet('type')}>Type it in</button>
+        </div>
+      )}
+      {sheet === 'find' && (
+        <SetlistFinder artist={act.name} date={e.date} onClose={() => setSheet(null)} onPick={(h) => {
+          setSheet(null);
+          if (!h.setlist.sets.length) { update({ checked: new Date().toISOString() }); toast('setlist.fm has no songs for their set yet'); return; }
+          update({ setlist: h.setlist, ...(h.mbid ? { mbid: h.mbid } : {}) });
+          setOpen(true);
+          toast(`${act.name}: ${songCount(h.setlist)} songs added`);
+        }} />
+      )}
+      {sheet === 'type' && (
+        <TypeSetSheet name={act.name} initial={s?.source === 'manual' ? setlistToText(s) : ''} onClose={() => setSheet(null)} onSave={(text) => {
+          setSheet(null);
+          if (!text.trim()) { if (s?.source === 'manual') update({ setlist: undefined }); return; }
+          update({ setlist: parseManualSetlist(text, act.name) });
+          setOpen(true);
+        }} />
+      )}
     </div>
+  );
+}
+
+function TypeSetSheet({ name, initial, onSave, onClose }: { name: string; initial: string; onSave: (text: string) => void; onClose: () => void }) {
+  const [text, setText] = useState(initial);
+  return (
+    <Sheet title={`${name}'s set`} onClose={onClose}>
+      <form onSubmit={(x) => { x.preventDefault(); onSave(text); }}>
+        <label className="field"><span className="lbl">One song per line</span>
+          <textarea className="input" style={{ height: 220 }} value={text} onChange={(x) => setText(x.target.value)} autoFocus
+            placeholder={'Song one\nSong two\nEncore:\nLast song'} />
+        </label>
+        <p className="hint">"Encore:" starts an encore. Add "(tape)" for intro music, or "(Artist cover)" for a cover.</p>
+        <button className="btn primary block">Save</button>
+      </form>
+    </Sheet>
   );
 }
 

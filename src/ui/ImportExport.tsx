@@ -156,10 +156,11 @@ export function EnrichSheet({ onClose }: { onClose: () => void }) {
   const [result, setResult] = useState<Record<string, string>>({});
   // Recomputed when events/venues change (deps are there on purpose).
   const sets = useMemo(() => setlistCandidates(retry), [events, retry]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openerSets = sets.filter((j) => !j.main).length;
   const games = useMemo(() => boxScoreCandidates(retry), [events, retry]); // eslint-disable-line react-hooks/exhaustive-deps
   const places = useMemo(() => unlocatedVenues(), [venues]); // eslint-disable-line react-hooks/exhaustive-deps
   const noLeague = events.filter((e) => e.kind === 'sports' && e.date <= today() && !e.boxScore && !leagueById(e.league)).length;
-  const skippedBefore = useMemo(() => events.filter((e) => e.checked?.setlist || e.checked?.boxScore).length, [events]);
+  const skippedBefore = useMemo(() => events.filter((e) => e.checked?.setlist || e.checked?.boxScore || e.performers.some((p) => p.checked)).length, [events]);
 
   const say = (k: string, s: BulkSummary, what: string) => setResult((r) => ({
     ...r,
@@ -198,7 +199,7 @@ export function EnrichSheet({ onClose }: { onClose: () => void }) {
       <div className="card card-pad enrich">
         <div className="enrich-head"><b>Setlists</b><span className="num">{sets.length}</span></div>
         <p className="hint">{sets.length
-          ? <>Concerts and festivals without a setlist. Fetched from setlist.fm through your backup repository: about {minutes} min{sets.length > 200 ? ` in ${Math.ceil(sets.length / 200)} runs` : ''}. setlist.fm allows about 1,400 lookups a day.</>
+          ? <>Sets missing from past concerts and festivals{openerSets ? <>, including {plural(openerSets, 'opener')}</> : null}. Fetched from setlist.fm through your backup repository: about {minutes} min{sets.length > 200 ? ` in ${Math.ceil(sets.length / 200)} runs` : ''}. setlist.fm allows about 1,400 lookups a day.</>
           : 'Every past concert has a setlist, or was looked up already.'}</p>
         {!relayReady() && <p className="hint err">Set up GitHub backup and the lookup job first.</p>}
         <button className="btn block" disabled={!!busy || !sets.length || !relayReady()} onClick={() => run('setlists')}>{busy === 'setlists' ? 'Looking up…' : `Find ${plural(sets.length, 'setlist')}`}</button>

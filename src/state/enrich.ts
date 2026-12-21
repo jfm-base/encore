@@ -3,6 +3,7 @@ import { leagueById, parseScoreboard, parseSummary, scoreboardUrl, summaryUrl, t
 import { km, locateVenue, plausible, searchPlaces } from '../core/geocode';
 import { matchGame, pickSetlist } from '../core/match';
 import { parseSearch, searchUrl, songCount, type RawSearch } from '../core/setlist';
+import { mainIndex } from '../core/stats';
 import type { LiveEvent } from '../core/types';
 import { BATCH_SIZE, viaGitHubBatch, type Progress } from './lookup';
 import { useStore } from './store';
@@ -14,12 +15,28 @@ import { useStore } from './store';
  * again only asks about new events unless `retry` is set.
  */
 
-const headliner = (e: LiveEvent) => e.performers.find((p) => p.role === 'headliner')?.name ?? e.performers[0]?.name;
+/** One set to look up: the main act's (`act` is its performer index) or an opener's. */
+export interface SetJob { e: LiveEvent; act: number; main: boolean; artist: string }
 
-export function setlistCandidates(retry = false): LiveEvent[] {
+/**
+ * Every set still missing from past concerts and festivals: the main act's and
+ * each opener's, so a support act's set is fetched too.
+ */
+export function setlistCandidates(retry = false): SetJob[] {
   const now = today();
-  return useStore.getState().events.filter((e) =>
-    (e.kind === 'concert' || e.kind === 'festival') && e.date <= now && !e.setlist && !!headliner(e) && (retry || !e.checked?.setlist));
+  const out: SetJob[] = [];
+  for (const e of useStore.getState().events) {
+    if ((e.kind !== 'concert' && e.kind !== 'festival') || e.date > now) continue;
+    const m = mainIndex(e);
+    for (const [i, p] of e.performers.entries()) {
+      if (!p.name.trim()) continue;
+      const main = i === m;
+      const has = main ? e.setlist : p.setlist;
+      const checked = main ? e.checked?.setlist : p.checked;
+      if (!has && (retry || !checked)) out.push({ e, act: i, main, artist: p.name });
+    }
+  }
+  return out;
 }
 
 export function boxScoreCandidates(retry = false): LiveEvent[] {
@@ -32,29 +49,47 @@ export const unlocatedVenues = () => useStore.getState().venues.filter((v) => v.
 
 export interface BulkSummary { found: number; noSongs: number; notFound: number; failed: number; stopped?: string }
 
-export async function bulkSetlists(events: LiveEvent[], progress: Progress): Promise<BulkSummary> {
+const jobKey = (j: SetJob) => `${j.e.id}#${j.act}`;
+
+export async function bulkSetlists(jobs: SetJob[], progress: Progress): Promise<BulkSummary> {
   const sum: BulkSummary = { found: 0, noSongs: 0, notFound: 0, failed: 0 };
   const stamp = new Date().toISOString();
-  for (let start = 0; start < events.length; start += BATCH_SIZE) {
-    const chunk = events.slice(start, start + BATCH_SIZE);
-    const part = events.length > BATCH_SIZE ? ` (part ${start / BATCH_SIZE + 1} of ${Math.ceil(events.length / BATCH_SIZE)})` : '';
-    const items = chunk.map((e) => ({ key: e.id, url: searchUrl({ artist: headliner(e)!, date: e.date }) }));
+  for (let start = 0; start < jobs.length; start += BATCH_SIZE) {
+    const chunk = jobs.slice(start, start + BATCH_SIZE);
+    const part = jobs.length > BATCH_SIZE ? ` (part ${start / BATCH_SIZE + 1} of ${Math.ceil(jobs.length / BATCH_SIZE)})` : '';
+    const items = chunk.map((j) => ({ key: jobKey(j), url: searchUrl({ artist: j.artist, date: j.e.date }) }));
     const { results, error } = await viaGitHubBatch(items, (m) => progress(m + part));
     const st = useStore.getState();
+    const byKey = new Map(chunk.map((j) => [jobKey(j), j]));
+    // Several sets of one night land in one patch; start from the event as it is now.
     const patches: Record<string, Partial<LiveEvent>> = {};
-    const placed: string[] = [];
+    const draft = (id: string) => {
+      if (!patches[id]) {
+        const cur = st.events.find((x) => x.id === id)!;
+        patches[id] = { performers: cur.performers.map((p) => ({ ...p })) };
+      }
+      return patches[id];
+    };
     for (const r of results) {
-      const e = chunk.find((x) => x.id === r.key);
-      if (!e) continue;
+      const j = byKey.get(r.key);
+      const e = j && st.events.find((x) => x.id === j.e.id);
+      if (!j || !e) continue;
       if (r.skipped || (!r.ok && r.status !== 404)) { sum.failed++; continue; }
-      const venue = st.venues.find((v) => v.id === e.venueId);
+      const venue = st.venues.find((v) => v.id === (patches[e.id]?.venueId ?? e.venueId));
       const hit = r.ok ? pickSetlist(parseSearch(r.body as RawSearch).hits, e, venue) : undefined;
-      if (!hit) { sum.notFound++; patches[e.id] = { checked: { ...e.checked, setlist: stamp } }; continue; }
-      const p: Partial<LiveEvent> = { checked: { ...e.checked, setlist: stamp } };
-      if (songCount(hit.setlist) > 0) { p.setlist = hit.setlist; sum.found++; } else sum.noSongs++;
-      if (!e.tour && hit.tour) p.tour = hit.tour;
-      if (!e.venueId) { p.venueId = st.upsertVenue(hit.venue); placed.push(p.venueId); }
-      patches[e.id] = p;
+      const p = draft(e.id);
+      const perf = p.performers![j.act];
+      if (!perf) continue;
+      const mark = () => { if (j.main) p.checked = { ...e.checked, ...p.checked, setlist: stamp }; else perf.checked = stamp; };
+      mark();
+      if (!hit) { sum.notFound++; continue; }
+      if (songCount(hit.setlist) > 0) {
+        if (j.main) p.setlist = hit.setlist; else perf.setlist = hit.setlist;
+        if (hit.mbid && !perf.mbid) perf.mbid = hit.mbid;
+        sum.found++;
+      } else sum.noSongs++;
+      if (j.main && !e.tour && hit.tour) p.tour = hit.tour;
+      if (!e.venueId && !p.venueId) p.venueId = st.upsertVenue(hit.venue);
     }
     st.patchEvents(patches);
     if (error) { sum.stopped = error; break; }

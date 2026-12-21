@@ -43,7 +43,19 @@ export interface Venue {
 }
 
 export type PerformerRole = 'headliner' | 'support' | 'guest';
-export interface Performer { name: string; role: PerformerRole; mbid?: string }
+export interface Performer {
+  name: string;
+  role: PerformerRole;
+  mbid?: string;
+  /**
+   * An opener's (or co-headliner's) own set. The main act's set, rating and
+   * lookup stamp are the event's `setlist`, `rating` and `checked.setlist`.
+   */
+  setlist?: Setlist;
+  rating?: number;
+  /** When a bulk lookup last found no setlist for this act. */
+  checked?: string;
+}
 
 export interface Seat {
   ga?: boolean;

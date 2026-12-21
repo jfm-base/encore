@@ -49,7 +49,8 @@ export function PassportScreen() {
         <Tile k="Venues" v={int(s.venues)} />
         <Tile k="Cities" v={int(s.cities)} />
         <Tile k="Countries" v={int(s.countries.length)} sub={s.countries.slice(0, 8).map((c) => flag(c.code)).join(' ')} />
-        <Tile k="Songs heard" v={int(s.songsHeard)} sub={s.songsHeard ? 'from setlists' : 'add setlists to count'} />
+        {s.artists > 0 && <Tile k="Artists seen" v={int(s.artists)} sub={s.openersOnly ? `${int(s.openersOnly)} only as an opener` : 'headliners and openers'} />}
+        <Tile k="Songs heard" v={int(s.songsHeard)} sub={s.songsHeard ? 'from setlists, openers too' : 'add setlists to count'} />
         {games > 0 && <Tile k="Your teams" v={`${s.record.w}–${s.record.l}${s.record.d ? `–${s.record.d}` : ''}`} sub={`W–L${s.record.d ? '–D' : ''} · ${Math.round((s.record.w / games) * 100)}% wins`} />}
         {s.spent.events > 0 && (
           <Tile k="Spent on tickets" v={money(s.spent.total, s.spent.base, 0)}

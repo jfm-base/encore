@@ -1,7 +1,7 @@
 import { outcome } from './espn';
 import { convert, identityFx, missingCurrencies, type Fx, type RateTable } from './fx';
 import { songCount } from './setlist';
-import { KINDS, type AppData, type Kind, type LiveEvent, type Venue } from './types';
+import { KINDS, type AppData, type Kind, type LiveEvent, type Performer, type Setlist, type Venue } from './types';
 
 export const isUpcoming = (e: LiveEvent, today: string) => e.date > today;
 
@@ -9,7 +9,23 @@ export const isUpcoming = (e: LiveEvent, today: string) => e.date > today;
 export const byDateDesc = (a: LiveEvent, b: LiveEvent) => b.date.localeCompare(a.date) || (b.time ?? '').localeCompare(a.time ?? '');
 export const byDateAsc = (a: LiveEvent, b: LiveEvent) => -byDateDesc(a, b);
 
-export const headliner = (e: LiveEvent) => e.performers.find((p) => p.role === 'headliner')?.name ?? e.performers[0]?.name;
+/** The act the night is billed under: its set and rating are the event's own. */
+export const mainIndex = (e: Pick<LiveEvent, 'performers'>) => {
+  const i = e.performers.findIndex((p) => p.role === 'headliner');
+  return i >= 0 ? i : e.performers.length ? 0 : -1;
+};
+export const headliner = (e: LiveEvent) => e.performers[mainIndex(e)]?.name;
+
+export interface Act { index: number; name: string; role: Performer['role']; main: boolean; setlist?: Setlist; rating?: number }
+/** Everyone who played, in billing order (openers after the main act), each with their own set and rating. */
+export function acts(e: LiveEvent): Act[] {
+  const m = mainIndex(e);
+  return e.performers.map((p, index) => index === m
+    ? { index, name: p.name, role: p.role, main: true, setlist: e.setlist, rating: e.rating }
+    : { index, name: p.name, role: p.role, main: false, setlist: p.setlist, rating: p.rating });
+}
+/** All sets heard that night: the main act's and every opener's. */
+export const setlists = (e: LiveEvent): Setlist[] => [e.setlist, ...e.performers.filter((_, i) => i !== mainIndex(e)).map((p) => p.setlist)].filter((s): s is Setlist => !!s);
 
 /** What a row shows as its main line. */
 export const eventTitle = (e: LiveEvent) => {
@@ -35,6 +51,10 @@ export interface Stats {
   cities: number;
   countries: { code?: string; name: string; n: number }[];
   topPerformers: Count[];
+  /** Different acts seen, openers included. */
+  artists: number;
+  /** How many of those were only ever seen as an opener or support act. */
+  openersOnly: number;
   topVenues: Count[];
   topSongs: Count[];
   topCompanions: Count[];
@@ -60,6 +80,7 @@ export function computeStats(d: AppData, today: string, filter?: (e: LiveEvent) 
   const cities = new Set<string>();
   const countries = new Map<string, { code?: string; name: string; n: number }>();
   const perf = new Map<string, Count>();
+  const headlined = new Set<string>();
   const songs = new Map<string, Count>();
   const comps = new Map<string, Count>();
   const teams = new Map<string, Count>();
@@ -86,13 +107,16 @@ export function computeStats(d: AppData, today: string, filter?: (e: LiveEvent) 
         c.n++; countries.set(ck, c);
       }
     }
-    if (e.kind !== 'sports') for (const p of e.performers) bump(perf, p.name.toLowerCase(), p.name);
+    if (e.kind !== 'sports') for (const [i, p] of e.performers.entries()) {
+      bump(perf, p.name.toLowerCase(), p.name);
+      if (i === mainIndex(e) || p.role === 'headliner') headlined.add(p.name.toLowerCase());
+    }
     for (const c of e.companions) bump(comps, c.trim().toLowerCase(), c.trim());
-    if (e.setlist) {
-      songsHeard += songCount(e.setlist);
-      for (const s of e.setlist.sets) for (const song of s.songs) {
+    for (const sl of setlists(e)) {
+      songsHeard += songCount(sl);
+      for (const s of sl.sets) for (const song of s.songs) {
         if (song.tape) continue;
-        const artist = song.cover ?? e.setlist.artist;
+        const artist = song.cover ?? sl.artist;
         bump(songs, `${song.name.toLowerCase()}|${artist.toLowerCase()}`, song.name, artist);
       }
     }
@@ -120,6 +144,8 @@ export function computeStats(d: AppData, today: string, filter?: (e: LiveEvent) 
     cities: cities.size,
     countries: [...countries.values()].sort((a, b) => b.n - a.n),
     topPerformers: top(perf, 10),
+    artists: perf.size,
+    openersOnly: [...perf.keys()].filter((k) => !headlined.has(k)).length,
     topVenues: top(vSeen, 10),
     topSongs: top(songs, 10).filter((s) => s.n > 1),
     topCompanions: top(comps, 8),

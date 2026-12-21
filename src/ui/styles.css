@@ -348,6 +348,15 @@ a { color: inherit; text-decoration: none; }
 .plays li { padding: 7px 0; border-top: 1px solid var(--hair); line-height: 1.4; }
 .plays .when { display: inline-block; min-width: 64px; font-size: 12px; }
 .more-row .title { color: var(--line); font-weight: 600; }
+/* Openers: their own rating and set */
+.act-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+.act-head .main { flex: 1; min-width: 0; }
+.act-head .title { font-size: 17px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-head .subtitle { font-size: 13px; color: var(--text-2); margin-top: 2px; }
+.act .setlist { border-top: 1px solid var(--hair); }
+.act-actions { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 0 16px 14px; font-size: 14px; }
+.act-actions .link { display: inline-flex; align-items: center; gap: 6px; }
+.act-actions svg { width: 16px; height: 16px; }
 
 /* Forms */
 .kind-picker { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }

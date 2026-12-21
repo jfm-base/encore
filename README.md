@@ -16,6 +16,10 @@ Open it in Safari, then Share → Add to Home Screen.
 - **Setlists from setlist.fm**: search by artist and date (or whole year), pick the show, and the
   artist, date, venue, tour and full setlist (sets, encores, covers, guests, tape intros) fill in.
   You can also type or paste a setlist yourself.
+- **Openers get their own set**: every support act on a night has its own setlist (fetched from
+  setlist.fm or typed in) and its own rating, on the same event as the headliner. The night counts
+  once for shows, spending and the map; openers count in Passport's artists seen, most seen and
+  songs heard.
 - **Box scores from ESPN**: pick the league and date, choose the game, and the teams, venue, final
   score, line score by period (R/H/E for baseball), team stats, scoring summary, leaders and
   attendance are saved with the event. NFL, college football, NBA, WNBA, college basketball, MLB, NHL,
@@ -95,7 +99,7 @@ price.
 After an import, **Fill in setlists, scores & venues** looks up everything that's missing for past
 events:
 
-- **Setlists**: one GitHub job run per 200 shows. The app writes the list of searches to
+- **Setlists**: every act's set, openers included, one GitHub job run per 200 sets. The app writes the list of searches to
   `encore/lookups/<id>.request.json`, the job fetches them from setlist.fm (about 1.5 a second, under
   its limit of 2) and saves all the answers in one file. Where an artist played twice that day, the
   show in the event's city is chosen. setlist.fm keys allow about 1,440 requests a day; if that runs

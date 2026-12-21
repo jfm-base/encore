@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fromBackup, toBackup } from './io';
 import { sampleData } from './sample';
 import { makeFx } from './fx';
-import { computeStats, pins } from './stats';
+import { acts, computeStats, mainIndex, pins, setlists } from './stats';
 import type { AppData } from './types';
 
 const data = (): AppData => ({ ...sampleData(), settings: { currency: 'EUR', githubBackup: { enabled: true, owner: 'o', repo: 'r', token: 'secret' }, backupPassphrase: 'pw' } });
@@ -17,12 +17,26 @@ describe('stats', () => {
     expect(s.cities).toBe(9);
     expect(s.topPerformers.slice(0, 2).map((p) => [p.label, p.n])).toEqual([['The Midnight Lanterns', 3], ['Velvet Static', 3]]);
     expect(s.topVenues[0].n).toBe(1);
-    expect(s.songsHeard).toBe(6);
+    expect(s.songsHeard).toBe(9);
+    // Ochre opened for Velvet Static: their set counts, and so do they.
+    expect(s.topSongs.find((x) => x.label === 'Harbour Song')?.n).toBe(2);
+    const past = data().events.filter((e) => e.date <= '2026-12-21' && e.kind !== 'sports');
+    expect(s.artists).toBe(new Set(past.flatMap((e) => e.performers.map((p) => p.name.toLowerCase()))).size);
+    expect(s.openersOnly).toBe(2);
     expect(s.first?.id).toBe('s1');
     expect(s.latest?.id).toBe('s12');
     expect(s.spent.byCurrency.find((x) => x.ccy === 'GBP')?.amount).toBe(518);
     expect(s.spent.events).toBe(12);
     expect(s.byYear.map((y) => y.year)).toEqual(['2019', '2021', '2022', '2023', '2024', '2025', '2026']);
+  });
+
+  it('gives every act its own set and rating, the main act using the event\'s', () => {
+    const e = data().events.find((x) => x.id === 's7')!;
+    const a = acts(e);
+    expect(a.map((x) => [x.name, x.main, x.rating])).toEqual([['Velvet Static', true, 4], ['Ochre', false, 4]]);
+    expect(setlists(e).map((s) => s.artist)).toEqual(['Ochre']);
+    expect(mainIndex({ performers: [{ name: 'Opener', role: 'support' }, { name: 'Star', role: 'headliner' }] })).toBe(1);
+    expect(mainIndex({ performers: [{ name: 'Solo', role: 'support' }] })).toBe(0);
   });
 
   it('filters by year', () => {

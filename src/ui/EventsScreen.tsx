@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { today } from '../core/dates';
 import { flag, plural } from '../core/format';
 import { locateVenue } from '../core/geocode';
-import { byDateAsc, byDateDesc, eventTitle } from '../core/stats';
+import { byDateAsc, byDateDesc, eventTitle, setlists } from '../core/stats';
 import type { Kind, LiveEvent, Venue } from '../core/types';
 import { useStore } from '../state/store';
 import { Empty, KindChips, toast } from './common';
@@ -17,7 +17,7 @@ const haystack = (e: LiveEvent, v?: Venue) => [
   eventTitle(e), e.title, e.tour, e.league, e.homeTeam, e.awayTeam, e.notes,
   ...e.performers.map((p) => p.name), ...e.companions,
   v?.name, v?.city, v?.country,
-  ...(e.setlist?.sets.flatMap((s) => s.songs.map((x) => x.name)) ?? []),
+  ...setlists(e).flatMap((sl) => sl.sets.flatMap((s) => s.songs.map((x) => x.name))),
 ].filter(Boolean).join(' \n ').toLowerCase();
 
 export function EventsScreen({ query }: { query?: string }) {
