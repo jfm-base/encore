@@ -12,11 +12,56 @@ import { KIND_COLOR, KINDS, type MapStyle } from '../core/types';
 maplibregl.setWorkerUrl(workerUrl);
 
 const topo = countries50 as unknown as Topology<{ countries: GeometryCollection }>;
-let landCache: { land: GeoJSON.FeatureCollection; borders: GeoJSON.MultiLineString } | null = null;
-const land = () => (landCache ??= {
-  land: feature(topo, topo.objects.countries) as unknown as GeoJSON.FeatureCollection,
-  borders: mesh(topo, topo.objects.countries, (a, b) => a !== b) as unknown as GeoJSON.MultiLineString,
+/**
+ * Natural Earth rings that cross the antimeridian (Russia, Fiji…) jump from +180 to −180,
+ * which a flat renderer fills straight across the globe. Make longitudes continuous; a
+ * ring that then fails to close (Antarctica) goes round a pole, so close it over the pole.
+ */
+export function unwrapRing(ring: number[][]): number[][] {
+  const out: number[][] = [];
+  let shift = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const [lng, lat] = ring[i];
+    if (i > 0) {
+      const d = lng + shift - out[i - 1][0];
+      if (d > 180) shift -= 360; else if (d < -180) shift += 360;
+    }
+    out.push([lng + shift, lat]);
+  }
+  const first = out[0], last = out[out.length - 1];
+  if (Math.abs(last[0] - first[0]) > 180) {
+    const pole = first[1] + last[1] < 0 ? -90 : 90;
+    out.push([last[0], pole], [first[0], pole], first);
+  }
+  return out;
+}
+const unwrapGeometry = (g: GeoJSON.Geometry): GeoJSON.Geometry =>
+  g.type === 'Polygon' ? { ...g, coordinates: g.coordinates.map(unwrapRing) }
+    : g.type === 'MultiPolygon' ? { ...g, coordinates: g.coordinates.map((p) => p.map(unwrapRing)) } : g;
+const unwrapLines = (g: GeoJSON.MultiLineString): GeoJSON.MultiLineString => ({
+  ...g,
+  // Split border lines at the jump instead of drawing across the globe.
+  coordinates: g.coordinates.flatMap((line) => {
+    const parts: number[][][] = [[]];
+    line.forEach((pt, i) => {
+      if (i > 0 && Math.abs(pt[0] - line[i - 1][0]) > 180) parts.push([]);
+      parts[parts.length - 1].push(pt);
+    });
+    return parts.filter((x) => x.length > 1);
+  }),
 });
+
+let landCache: { land: GeoJSON.FeatureCollection; borders: GeoJSON.MultiLineString } | null = null;
+const land = () => {
+  if (!landCache) {
+    const fc = feature(topo, topo.objects.countries) as unknown as GeoJSON.FeatureCollection;
+    landCache = {
+      land: { ...fc, features: fc.features.map((f) => ({ ...f, geometry: unwrapGeometry(f.geometry) })) },
+      borders: unwrapLines(mesh(topo, topo.objects.countries, (a, b) => a !== b) as unknown as GeoJSON.MultiLineString),
+    };
+  }
+  return landCache;
+};
 
 const dark = () => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 
