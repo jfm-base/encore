@@ -19,7 +19,8 @@ Open it in Safari, then Share → Add to Home Screen.
 - **Openers get their own set**: every support act on a night has its own setlist (fetched from
   setlist.fm or typed in) and its own rating, on the same event as the headliner. The night counts
   once for shows, spending and the map; openers count in Passport's artists seen, most seen and
-  songs heard.
+  songs heard. Openers you didn't list are found too: setlist.fm is searched for everyone who
+  played that venue that night (only if your headliner is among them).
 - **Box scores from ESPN**: pick the league and date, choose the game, and the teams, venue, final
   score, line score by period (R/H/E for baseball), team stats, scoring summary, leaders and
   attendance are saved with the event. NFL, college football, NBA, WNBA, college basketball, MLB, NHL,
@@ -35,7 +36,8 @@ Open it in Safari, then Share → Add to Home Screen.
 - **Search** across artists, teams, venues, cities, songs, friends and notes.
 - **Backup**: automatic backups to a private GitHub repository, optional passphrase encryption
   (AES-256-GCM), JSON export/restore and a CSV export for spreadsheets.
-- **Import past events** from a spreadsheet, then fill in their setlists, box scores and venue
+- **Import past events** from a spreadsheet (a row for an event you already have fills in what's
+  missing, such as openers, without changing anything you entered), then fill in their setlists, box scores and venue
   locations in bulk (see below).
 
 ## Data and privacy
@@ -99,7 +101,9 @@ price.
 After an import, **Fill in setlists, scores & venues** looks up everything that's missing for past
 events:
 
-- **Setlists**: every act's set, openers included, one GitHub job run per 200 sets. The app writes the list of searches to
+- **Setlists & openers**: one setlist.fm search per concert for its venue that night finds every
+  act's set and any openers you didn't list; acts still missing are then searched by artist and
+  date. One GitHub job run per 200 searches. The app writes the list of searches to
   `encore/lookups/<id>.request.json`, the job fetches them from setlist.fm (about 1.5 a second, under
   its limit of 2) and saves all the answers in one file. Where an artist played twice that day, the
   show in the event's city is chosen. setlist.fm keys allow about 1,440 requests a day; if that runs

@@ -11,9 +11,10 @@ export const SETLIST_API = 'https://api.setlist.fm/rest/1.0';
 export const toSetlistDate = (d: ISODate) => `${d.slice(8, 10)}-${d.slice(5, 7)}-${d.slice(0, 4)}`;
 export const fromSetlistDate = (d: string): ISODate => `${d.slice(6, 10)}-${d.slice(3, 5)}-${d.slice(0, 2)}`;
 
-export function searchUrl(q: { artist?: string; date?: ISODate; year?: string; venue?: string; city?: string; page?: number }): string {
+export function searchUrl(q: { artist?: string; date?: ISODate; year?: string; venue?: string; venueId?: string; city?: string; page?: number }): string {
   const p = new URLSearchParams();
   if (q.artist) p.set('artistName', q.artist);
+  if (q.venueId) p.set('venueId', q.venueId);
   if (q.date) p.set('date', toSetlistDate(q.date));
   else if (q.year) p.set('year', q.year);
   if (q.venue) p.set('venueName', q.venue);

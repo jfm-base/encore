@@ -37,10 +37,10 @@ export function EventScreen({ id }: { id: string }) {
     <div className="event-screen" style={{ ['--k' as string]: KIND_COLOR[e.kind] }}>
       <div className="ev-hero">
         <div className="kind-label"><span className="kind-dot" style={{ background: KIND_COLOR[e.kind] }} />{KIND_LABEL[e.kind]}{e.league ? ` · ${leagueById(e.league)?.label ?? e.league}` : ''}</div>
-        <h2>{eventTitle(e)}</h2>
-        {e.kind !== 'sports' && e.title && headliners.length > 0 && <div className="ev-sub">{headliners.map((p) => p.name).join(' & ')}</div>}
+        {/* Openers follow the headliner in the title, unless the night has a name of its own (a festival). */}
+        <h2>{eventTitle(e)}{support.length > 0 && !e.title && <span className="ev-with"> with {listNames(support.map((p) => p.name))}</span>}</h2>
+        {e.kind !== 'sports' && e.title && headliners.length > 0 && <div className="ev-sub">{headliners.map((p) => p.name).join(' & ')}{support.length > 0 && <span className="muted"> with {listNames(support.map((p) => p.name))}</span>}</div>}
         {e.tour && <div className="ev-sub muted">{e.tour}</div>}
-        {support.length > 0 && <div className="ev-sub muted">with {support.map((p) => p.name).join(', ')}</div>}
         <div className="ev-when">
           {dateRangeLabel(e.date, e.endDate)}{e.time ? ` · ${formatTime(e.time)}` : ''}
           <span className={`when-tag ${upcoming ? 'up' : ''}`}>{relativeDays(e.date)}</span>
@@ -152,6 +152,8 @@ function TicketStub({ e }: { e: LiveEvent }) {
     </div>
   );
 }
+
+const listNames = (n: string[]) => (n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} & ${n[n.length - 1]}`);
 
 function SetlistCard({ s, title, onRemove }: { s: Setlist; title?: string; onRemove: () => void }) {
   const [confirm, setConfirm] = useState(false);

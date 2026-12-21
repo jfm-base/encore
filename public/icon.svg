@@ -1,19 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <radialGradient id="g" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#22304a"/><stop offset="1" stop-color="#070b14"/></radialGradient>
-    <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="bg" cx="50%" cy="78%" r="80%"><stop offset="0" stop-color="#1b1526"/><stop offset="1" stop-color="#05050a"/></radialGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6dc" stop-opacity=".75"/><stop offset=".55" stop-color="#ffe9b0" stop-opacity=".28"/><stop offset="1" stop-color="#ffe2a0" stop-opacity=".12"/></linearGradient>
+    <radialGradient id="pool" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff3d1" stop-opacity=".95"/><stop offset=".6" stop-color="#ffdf96" stop-opacity=".45"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
+    <linearGradient id="e" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ffd98a"/></linearGradient>
+    <linearGradient id="drape" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5a0f1f"/><stop offset=".5" stop-color="#9c1c33"/><stop offset="1" stop-color="#4a0b18"/></linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6"/></filter>
   </defs>
-  <rect width="512" height="512" rx="112" fill="#070b14"/>
-  <circle cx="256" cy="268" r="170" fill="url(#g)" stroke="#2c3a55" stroke-width="6"/>
-  <g fill="none" stroke="#33415c" stroke-width="5">
-    <ellipse cx="256" cy="268" rx="70" ry="170"/>
-    <ellipse cx="256" cy="268" rx="135" ry="170"/>
-    <path d="M86 268h340M104 188h304M104 348h304"/>
-  </g>
-  <circle cx="190" cy="196" r="44" fill="url(#glow)" opacity=".5"/>
-  <circle cx="190" cy="196" r="17" fill="#ff4f8b" stroke="#070b14" stroke-width="5"/>
-  <circle cx="318" cy="238" r="15" fill="#2fd27a" stroke="#070b14" stroke-width="5"/>
-  <circle cx="232" cy="318" r="13" fill="#ffb224" stroke="#070b14" stroke-width="5"/>
-  <circle cx="336" cy="338" r="11" fill="#4aa3ff" stroke="#070b14" stroke-width="4"/>
-  <circle cx="150" cy="290" r="10" fill="#b46cff" stroke="#070b14" stroke-width="4"/>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- Stage floor -->
+  <path d="M0 400 Q256 380 512 400 V512 H0Z" fill="#140f19"/>
+  <!-- The spotlight: fixture, beam and the pool of light on the stage -->
+  <path d="M232 58 H280 L408 436 H104 Z" fill="url(#beam)" filter="url(#soft)"/>
+  <ellipse cx="256" cy="424" rx="168" ry="40" fill="url(#pool)"/>
+  <rect x="226" y="30" width="60" height="34" rx="10" fill="#2a2433"/>
+  <rect x="234" y="58" width="44" height="8" rx="4" fill="#fff3d1"/>
+  <!-- Curtains -->
+  <path d="M0 0 H96 C78 120 70 260 52 512 H0Z" fill="url(#drape)"/>
+  <path d="M512 0 H416 C434 120 442 260 460 512 H512Z" fill="url(#drape)"/>
+  <path d="M22 0 C30 170 26 340 14 512 M70 0 C58 170 46 340 34 512" stroke="#3a0812" stroke-width="5" fill="none" opacity=".55"/>
+  <path d="M490 0 C482 170 486 340 498 512 M442 0 C454 170 466 340 478 512" stroke="#3a0812" stroke-width="5" fill="none" opacity=".55"/>
+  <!-- The E, lit, with its shadow on the stage -->
+  <ellipse cx="262" cy="420" rx="92" ry="14" fill="#000" opacity=".35" filter="url(#soft)"/>
+  <path d="M184 186 H336 V232 H234 V276 H318 V320 H234 V364 H336 V412 H184 Z" fill="url(#e)" stroke="#b7863a" stroke-width="3" stroke-linejoin="round"/>
 </svg>

@@ -311,3 +311,30 @@ export function eventKey(e: Pick<LiveEvent, 'date' | 'kind' | 'title' | 'perform
     : norm(e.performers.find((p) => p.role === 'headliner')?.name ?? e.performers[0]?.name ?? e.title);
   return `${e.date}|${who}`;
 }
+
+/**
+ * What a sheet row adds to the event already in Encore: acts it doesn't list yet
+ * (openers, say) and details left blank. Nothing already filled in is changed.
+ * Undefined when the row adds nothing.
+ */
+export function mergeRow(cur: LiveEvent, row: Omit<LiveEvent, 'id' | 'createdAt' | 'updatedAt'>): Partial<LiveEvent> | undefined {
+  const patch: Partial<LiveEvent> = {};
+  const have = new Set(cur.performers.map((p) => norm(p.name)));
+  const extra = row.performers.filter((p) => !have.has(norm(p.name)));
+  if (extra.length) patch.performers = [...cur.performers, ...extra.map((p): Performer => ({ name: p.name, role: p.role === 'headliner' && cur.performers.some((x) => x.role === 'headliner') ? 'support' : p.role }))];
+  const blank = (v: unknown) => v === undefined || v === null || v === '';
+  for (const k of ['title', 'endDate', 'time', 'tour', 'league', 'homeTeam', 'awayTeam', 'rootingFor', 'notes', 'rating', 'setlist'] as const) {
+    if (blank(cur[k]) && !blank(row[k])) (patch as Record<string, unknown>)[k] = row[k];
+  }
+  const fill = <T extends object>(a: T, b: T): T | undefined => {
+    const add = Object.fromEntries(Object.entries(b).filter(([k, v]) => !blank(v) && blank((a as Record<string, unknown>)[k])));
+    return Object.keys(add).length ? { ...a, ...add } : undefined;
+  };
+  const seat = fill(cur.seat, row.seat); if (seat) patch.seat = seat;
+  // A price only counts with its currency, so take the ticket's money as a pair.
+  const t = row.ticket, ct = cur.ticket;
+  const ticket = fill(ct, blank(ct.price) ? t : { ...t, price: undefined, currency: undefined }); if (ticket) patch.ticket = ticket;
+  const friends = row.companions.filter((c) => !cur.companions.some((x) => norm(x) === norm(c)));
+  if (friends.length) patch.companions = [...cur.companions, ...friends];
+  return Object.keys(patch).length ? patch : undefined;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eventKey, eventsCsv, parseCsv, parseDate, readSheet, SheetError, templateCsv } from './csv';
+import { eventKey, mergeRow, eventsCsv, parseCsv, parseDate, readSheet, SheetError, templateCsv } from './csv';
 import { sampleData } from './sample';
 import type { AppData } from './types';
 
@@ -92,5 +92,24 @@ describe('eventKey', () => {
   it('matches games either way round', () => {
     const g = { ...base, kind: 'sports' as const, date: '2019-01-01', performers: [] };
     expect(eventKey({ ...g, homeTeam: 'A', awayTeam: 'B' })).toBe(eventKey({ ...g, homeTeam: 'B', awayTeam: 'A' }));
+  });
+});
+
+describe('mergeRow', () => {
+  const cur = { id: 'a', kind: 'concert' as const, title: '', date: '2026-02-06', createdAt: '', updatedAt: '', companions: ['Sam'],
+    performers: [{ name: 'All Time Low', role: 'headliner' as const, rating: 5 }], seat: { section: 'A' }, ticket: { price: 62.85, currency: 'EUR', quantity: 1 } };
+  it('adds openers and blank details, and changes nothing you filled in', () => {
+    const row = readSheet('Date,Headliners,Support,Section,Row,Paid,Currency,Went with\n2026-02-06,All Time Low,Mayday Parade; Grayscale,B,12,99,USD,Sam; Priya\n').rows[0].event;
+    expect(eventKey(row)).toBe(eventKey(cur));
+    const p = mergeRow(cur, row)!;
+    expect(p.performers?.map((x) => [x.name, x.role])).toEqual([['All Time Low', 'headliner'], ['Mayday Parade', 'support'], ['Grayscale', 'support']]);
+    expect(p.performers?.[0].rating).toBe(5);
+    expect(p.seat).toEqual({ section: 'A', row: '12' });
+    expect(p.ticket).toBeUndefined();
+    expect(p.companions).toEqual(['Sam', 'Priya']);
+  });
+  it('is nothing when the row adds nothing', () => {
+    const row = readSheet('Date,Headliners\n2026-02-06,all time low\n').rows[0].event;
+    expect(mergeRow(cur, row)).toBeUndefined();
   });
 });

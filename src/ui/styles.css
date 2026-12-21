@@ -349,6 +349,7 @@ a { color: inherit; text-decoration: none; }
 .plays .when { display: inline-block; min-width: 64px; font-size: 12px; }
 .more-row .title { color: var(--line); font-weight: 600; }
 /* Openers: their own rating and set */
+.ev-with { color: var(--text-2); font-weight: 600; }
 .act-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
 .act-head .main { flex: 1; min-width: 0; }
 .act-head .title { font-size: 17px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

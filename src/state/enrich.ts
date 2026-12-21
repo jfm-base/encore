@@ -1,7 +1,7 @@
 import { today } from '../core/dates';
 import { leagueById, parseScoreboard, parseSummary, scoreboardUrl, summaryUrl, type Game } from '../core/espn';
 import { km, locateVenue, plausible, searchPlaces } from '../core/geocode';
-import { matchGame, pickSetlist } from '../core/match';
+import { matchGame, nameScore, normName, pickSetlist } from '../core/match';
 import { parseSearch, searchUrl, songCount, type RawSearch } from '../core/setlist';
 import { mainIndex } from '../core/stats';
 import type { LiveEvent } from '../core/types';
@@ -47,55 +47,206 @@ export function boxScoreCandidates(retry = false): LiveEvent[] {
 
 export const unlocatedVenues = () => useStore.getState().venues.filter((v) => v.lat === undefined || v.approx);
 
-export interface BulkSummary { found: number; noSongs: number; notFound: number; failed: number; stopped?: string }
+export interface BulkSummary { found: number; noSongs: number; notFound: number; failed: number; openers?: number; stopped?: string }
 
-const jobKey = (j: SetJob) => `${j.e.id}#${j.act}`;
+/** Past concerts whose venue hasn't been searched for the other acts that night. */
+export function lineupCandidates(retry = false): LiveEvent[] {
+  const now = today();
+  return useStore.getState().events.filter((e) => e.kind === 'concert' && e.date <= now && mainIndex(e) >= 0 && (retry || !e.checked?.lineup));
+}
 
-export async function bulkSetlists(jobs: SetJob[], progress: Progress): Promise<BulkSummary> {
-  const sum: BulkSummary = { found: 0, noSongs: 0, notFound: 0, failed: 0 };
-  const stamp = new Date().toISOString();
-  for (let start = 0; start < jobs.length; start += BATCH_SIZE) {
-    const chunk = jobs.slice(start, start + BATCH_SIZE);
-    const part = jobs.length > BATCH_SIZE ? ` (part ${start / BATCH_SIZE + 1} of ${Math.ceil(jobs.length / BATCH_SIZE)})` : '';
-    const items = chunk.map((j) => ({ key: jobKey(j), url: searchUrl({ artist: j.artist, date: j.e.date }) }));
-    const { results, error } = await viaGitHubBatch(items, (m) => progress(m + part));
-    const st = useStore.getState();
-    const byKey = new Map(chunk.map((j) => [jobKey(j), j]));
-    // Several sets of one night land in one patch; start from the event as it is now.
-    const patches: Record<string, Partial<LiveEvent>> = {};
-    const draft = (id: string) => {
-      if (!patches[id]) {
-        const cur = st.events.find((x) => x.id === id)!;
-        patches[id] = { performers: cur.performers.map((p) => ({ ...p })) };
-      }
-      return patches[id];
-    };
-    for (const r of results) {
-      const j = byKey.get(r.key);
-      const e = j && st.events.find((x) => x.id === j.e.id);
-      if (!j || !e) continue;
-      if (r.skipped || (!r.ok && r.status !== 404)) { sum.failed++; continue; }
-      const venue = st.venues.find((v) => v.id === (patches[e.id]?.venueId ?? e.venueId));
-      const hit = r.ok ? pickSetlist(parseSearch(r.body as RawSearch).hits, e, venue) : undefined;
-      const p = draft(e.id);
-      const perf = p.performers![j.act];
-      if (!perf) continue;
-      const mark = () => { if (j.main) p.checked = { ...e.checked, ...p.checked, setlist: stamp }; else perf.checked = stamp; };
-      mark();
-      if (!hit) { sum.notFound++; continue; }
-      if (songCount(hit.setlist) > 0) {
-        if (j.main) p.setlist = hit.setlist; else perf.setlist = hit.setlist;
-        if (hit.mbid && !perf.mbid) perf.mbid = hit.mbid;
-        sum.found++;
-      } else sum.noSongs++;
-      if (j.main && !e.tour && hit.tour) p.tour = hit.tour;
-      if (!e.venueId && !p.venueId) p.venueId = st.upsertVenue(hit.venue);
-    }
-    st.patchEvents(patches);
-    if (error) { sum.stopped = error; break; }
+/** Everything "Find setlists" will do: missing sets, and nights to check for openers. */
+export function setlistPlan(retry = false) {
+  const jobs = setlistCandidates(retry);
+  const lineups = lineupCandidates(retry);
+  const nights = new Set([...jobs.map((j) => j.e.id), ...lineups.map((e) => e.id)]);
+  return { jobs, lineups, nights: nights.size, openerSets: jobs.filter((j) => !j.main).length };
+}
+export type SetlistPlan = ReturnType<typeof setlistPlan>;
+
+type Patches = Record<string, Partial<LiveEvent>>;
+type Hit = ReturnType<typeof parseSearch>['hits'][number];
+
+/** Run lookups in GitHub job batches of 200; returns the answers by key and why it stopped early, if it did. */
+async function runBatches(items: { key: string; url: string }[], progress: Progress, label: string) {
+  const out = new Map<string, Awaited<ReturnType<typeof viaGitHubBatch>>['results'][number]>();
+  for (let start = 0; start < items.length; start += BATCH_SIZE) {
+    const part = items.length > BATCH_SIZE ? ` (part ${start / BATCH_SIZE + 1} of ${Math.ceil(items.length / BATCH_SIZE)})` : '';
+    const { results, error } = await viaGitHubBatch(items.slice(start, start + BATCH_SIZE), (m) => progress(`${label}: ${m}${part}`));
+    for (const r of results) out.set(r.key, r);
+    if (error) return { out, stopped: error };
   }
+  return { out, stopped: undefined as string | undefined };
+}
+
+/** A patch for one event, starting from how it is now; several answers for one night add to it. */
+function drafter(patches: Patches) {
+  return (id: string) => {
+    const st = useStore.getState();
+    if (!patches[id]) {
+      const cur = st.events.find((x) => x.id === id)!;
+      patches[id] = { performers: cur.performers.map((p) => ({ ...p })) };
+    }
+    const cur = st.events.find((x) => x.id === id)!;
+    return { cur, p: patches[id] };
+  };
+}
+
+const sameAct = (h: Hit, p: { name: string; mbid?: string }) => (!!p.mbid && p.mbid === h.mbid) || nameScore(p.name, h.artist) >= 0.9;
+
+/**
+ * Apply everything setlist.fm has for one venue on one night: each act's set, and,
+ * if the main act is among them, any other act on the bill as an opener.
+ * Returns whether the main act was there (so the night is settled).
+ */
+function applyLineup(id: string, hits: Hit[], draft: ReturnType<typeof drafter>, sum: BulkSummary, stamp: string): boolean {
+  const { cur, p } = draft(id);
+  const perf = p.performers!;
+  const sameDay = hits.filter((h) => h.date === cur.date);
+  const m = mainIndex({ performers: perf });
+  const used = new Set<Hit>();
+  let mainFound = false;
+  perf.forEach((x, i) => {
+    const mine = sameDay.filter((h) => sameAct(h, x));
+    if (!mine.length) return;
+    const h = mine.find((y) => y.songCount > 0) ?? mine[0];
+    mine.forEach((y) => used.add(y));
+    if (i === m) mainFound = true;
+    if (h.mbid && !x.mbid) x.mbid = h.mbid;
+    const has = i === m ? (p.setlist ?? cur.setlist) : x.setlist;
+    if (!has && h.songCount > 0) {
+      if (i === m) { p.setlist = h.setlist; if (!cur.tour && h.tour) p.tour = h.tour; } else x.setlist = h.setlist;
+      sum.found++;
+    }
+  });
+  if (!mainFound) return false;
+  // The other acts that night: openers (one entry per artist; their set if it has songs).
+  const seen = new Set(perf.map((x) => normName(x.name)));
+  for (const h of sameDay) {
+    if (used.has(h) || seen.has(normName(h.artist))) continue;
+    const same = sameDay.filter((y) => !used.has(y) && normName(y.artist) === normName(h.artist));
+    const best = same.find((y) => y.songCount > 0) ?? same[0];
+    same.forEach((y) => used.add(y));
+    seen.add(normName(h.artist));
+    perf.push({ name: best.artist, role: 'support', ...(best.mbid ? { mbid: best.mbid } : {}), ...(best.songCount > 0 ? { setlist: best.setlist } : {}) });
+    sum.openers = (sum.openers ?? 0) + 1;
+    if (best.songCount > 0) sum.found++;
+  }
+  // Acts setlist.fm has nothing for that night: don't ask again.
+  perf.forEach((x, i) => {
+    if (i === m) { if (!(p.setlist ?? cur.setlist)) p.checked = { ...cur.checked, ...p.checked, setlist: stamp }; }
+    else if (!x.setlist) x.checked = stamp;
+  });
+  p.checked = { ...cur.checked, ...p.checked, lineup: stamp };
+  if (!cur.venueId && !p.venueId) {
+    const h = sameDay.find((y) => sameAct(y, perf[m]))!;
+    p.venueId = useStore.getState().upsertVenue(h.venue);
+  }
+  return true;
+}
+
+/** setlist.fm search for everyone who played this venue that night. */
+const venueDayUrl = (e: LiveEvent, v: { name: string; city?: string; setlistfmId?: string }) =>
+  v.setlistfmId ? searchUrl({ venueId: v.setlistfmId, date: e.date }) : searchUrl({ venue: v.name, city: v.city, date: e.date });
+
+/**
+ * Find setlists, openers included, in up to three passes of GitHub job runs:
+ *  1. Nights at a known venue: one search for the venue that day returns every act's
+ *     set, and the openers you didn't list.
+ *  2. Acts still without a set: searched by artist and date, as before.
+ *  3. Nights whose venue pass 2 just learned: the venue search, for the openers.
+ */
+export async function bulkSetlists(plan: SetlistPlan, progress: Progress): Promise<BulkSummary> {
+  const sum: BulkSummary = { found: 0, noSongs: 0, notFound: 0, failed: 0, openers: 0 };
+  const stamp = new Date().toISOString();
+  const settled = new Set<string>();
+  const venueOf = (id: string) => {
+    const st = useStore.getState();
+    const e = st.events.find((x) => x.id === id);
+    return e && st.venues.find((v) => v.id === e.venueId);
+  };
+  const venuePass = async (events: LiveEvent[], label: string) => {
+    const items = events.flatMap((e) => { const v = venueOf(e.id); return v ? [{ key: `v:${e.id}`, url: venueDayUrl(e, v), id: e.id, vid: v.setlistfmId }] : []; });
+    if (!items.length) return { tried: new Map<string, string | undefined>() };
+    const { out, stopped } = await runBatches(items, progress, label);
+    const patches: Patches = {};
+    const draft = drafter(patches);
+    const tried = new Map<string, string | undefined>();
+    for (const it of items) {
+      const r = out.get(it.key);
+      if (!r || r.skipped || (!r.ok && r.status !== 404)) continue;
+      tried.set(it.id, it.vid);
+      const v = venueOf(it.id);
+      let hits = r.ok ? parseSearch(r.body as RawSearch).hits : [];
+      // A search by venue name is loose: keep the shows at that venue.
+      if (!it.vid && v) hits = hits.filter((h) => nameScore(v.name, h.venue.name) >= 0.6 && (!v.city || nameScore(v.city, h.venue.city) >= 0.6));
+      if (applyLineup(it.id, hits, draft, sum, stamp)) settled.add(it.id);
+    }
+    useStore.getState().patchEvents(patches);
+    if (stopped) sum.stopped = stopped;
+    return { tried };
+  };
+
+  // 1. Venue searches for nights we know the venue of.
+  const lineupIds = new Set(plan.lineups.map((e) => e.id));
+  const pass1 = await venuePass(plan.lineups, 'Openers');
+  if (sum.stopped) return finish(sum);
+
+  // 2. Artist searches for the sets still missing.
+  const st0 = useStore.getState();
+  const jobs = plan.jobs.filter((j) => {
+    const e = st0.events.find((x) => x.id === j.e.id);
+    if (!e || settled.has(e.id)) return false;
+    const p = e.performers[j.act];
+    return !!p && (j.main ? !e.setlist : !p.setlist);
+  });
+  const key = (j: SetJob) => `${j.e.id}#${j.act}`;
+  const { out, stopped } = await runBatches(jobs.map((j) => ({ key: key(j), url: searchUrl({ artist: j.artist, date: j.e.date }) })), progress, 'Setlists');
+  const patches: Patches = {};
+  const draft = drafter(patches);
+  for (const j of jobs) {
+    const r = out.get(key(j));
+    if (!r) continue;
+    if (r.skipped || (!r.ok && r.status !== 404)) { sum.failed++; continue; }
+    const { cur, p } = draft(j.e.id);
+    const perf = p.performers![j.act];
+    if (!perf) continue;
+    const venue = useStore.getState().venues.find((v) => v.id === (p.venueId ?? cur.venueId));
+    const hit = r.ok ? pickSetlist(parseSearch(r.body as RawSearch).hits, cur, venue) : undefined;
+    if (j.main) p.checked = { ...cur.checked, ...p.checked, setlist: stamp }; else perf.checked = stamp;
+    if (!hit) { sum.notFound++; continue; }
+    if (songCount(hit.setlist) > 0) {
+      if (j.main) p.setlist = hit.setlist; else perf.setlist = hit.setlist;
+      sum.found++;
+    } else sum.noSongs++;
+    if (hit.mbid && !perf.mbid) perf.mbid = hit.mbid;
+    if (j.main && !cur.tour && hit.tour) p.tour = hit.tour;
+    if (!cur.venueId && !p.venueId) p.venueId = useStore.getState().upsertVenue(hit.venue);
+  }
+  useStore.getState().patchEvents(patches);
+  if (stopped) { sum.stopped = stopped; return finish(sum); }
+
+  // 3. Nights whose setlist.fm venue is known only now: look for the openers.
+  const st = useStore.getState();
+  const again = st.events.filter((e) => {
+    if (e.kind !== 'concert' || settled.has(e.id) || e.checked?.lineup) return false;
+    if (!lineupIds.has(e.id) && !jobs.some((j) => j.e.id === e.id)) return false;
+    const v = venueOf(e.id);
+    return !!v?.setlistfmId && pass1.tried.get(e.id) !== v.setlistfmId;
+  });
+  await venuePass(again, 'Openers');
+  // Nights searched without finding the main act there are settled for now too.
+  const left: Patches = {};
+  for (const e of useStore.getState().events) {
+    if ((lineupIds.has(e.id) || again.some((x) => x.id === e.id)) && !e.checked?.lineup && !sum.stopped) left[e.id] = { checked: { ...e.checked, lineup: stamp } };
+  }
+  useStore.getState().patchEvents(left);
+  return finish(sum);
+}
+
+function finish(sum: BulkSummary) {
   // setlist.fm only knows the city's position; find the buildings in the background.
-  if (sum.found + sum.noSongs) locateVenues(() => {}).catch(() => {});
+  if (sum.found + sum.noSongs + (sum.openers ?? 0)) locateVenues(() => {}).catch(() => {});
   return sum;
 }
 

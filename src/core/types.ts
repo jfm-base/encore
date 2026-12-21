@@ -156,7 +156,8 @@ export interface LiveEvent {
   setlist?: Setlist;
   boxScore?: BoxScore;
   /** When a bulk lookup last found nothing, so it isn't asked again every time. */
-  checked?: { setlist?: string; boxScore?: string };
+  /** When a lookup last found nothing; `lineup` is when the night's venue was searched for other acts. */
+  checked?: { setlist?: string; boxScore?: string; lineup?: string };
   createdAt: string;
   updatedAt: string;
 }
