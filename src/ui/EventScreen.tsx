@@ -1,0 +1,252 @@
+import { useState } from 'react';
+import { dateRangeLabel, formatDate, formatTime, relativeDays, today } from '../core/dates';
+import { leagueById, outcome } from '../core/espn';
+import { flag, int, money } from '../core/format';
+import { setLabel, songCount } from '../core/setlist';
+import { eventTitle } from '../core/stats';
+import { KIND_COLOR, KIND_LABEL, type BoxScore, type LiveEvent, type Setlist } from '../core/types';
+import { useStore } from '../state/store';
+import { Stars, toast, toastUndo } from './common';
+import { EventForm, refineVenue } from './EventForm';
+import { GameFinder, SetlistFinder } from './Finders';
+import { Icon } from './icons';
+
+export function EventScreen({ id }: { id: string }) {
+  const e = useStore((s) => s.events.find((x) => x.id === id));
+  const venue = useStore((s) => s.venues.find((v) => v.id === e?.venueId));
+  const [sheet, setSheet] = useState<null | 'edit' | 'setlist' | 'game'>(null);
+  if (!e) return <div className="empty"><h2>Event not found</h2><p>It may have been deleted.</p><a className="btn" href="#/events">All events</a></div>;
+
+  const patch = (p: Partial<LiveEvent>) => useStore.getState().patchEvent(e.id, p);
+  const upcoming = e.date > today();
+  const music = e.kind === 'concert' || e.kind === 'festival';
+  const headliners = e.performers.filter((p) => p.role === 'headliner');
+  const support = e.performers.filter((p) => p.role !== 'headliner');
+  const o = outcome(e.boxScore, e.rootingFor);
+
+  const del = () => {
+    const undo = useStore.getState().deleteEvent(e.id);
+    location.hash = '#/events';
+    toastUndo('Event deleted', undo);
+  };
+
+  return (
+    <div className="event-screen" style={{ ['--k' as string]: KIND_COLOR[e.kind] }}>
+      <div className="ev-hero">
+        <div className="kind-label"><span className="kind-dot" style={{ background: KIND_COLOR[e.kind] }} />{KIND_LABEL[e.kind]}{e.league ? ` · ${leagueById(e.league)?.label ?? e.league}` : ''}</div>
+        <h2>{eventTitle(e)}</h2>
+        {e.kind !== 'sports' && e.title && headliners.length > 0 && <div className="ev-sub">{headliners.map((p) => p.name).join(' & ')}</div>}
+        {e.tour && <div className="ev-sub muted">{e.tour}</div>}
+        {support.length > 0 && <div className="ev-sub muted">with {support.map((p) => p.name).join(', ')}</div>}
+        <div className="ev-when">
+          {dateRangeLabel(e.date, e.endDate)}{e.time ? ` · ${formatTime(e.time)}` : ''}
+          <span className={`when-tag ${upcoming ? 'up' : ''}`}>{relativeDays(e.date)}</span>
+        </div>
+        {venue && (
+          <a className="ev-venue" href={`#/venue/${encodeURIComponent(venue.id)}`}>
+            <Icon.pin /><span><b>{venue.name}</b><br /><span className="muted">{flag(venue.countryCode)} {[venue.city, venue.region, venue.country].filter(Boolean).join(', ')}</span></span>
+          </a>
+        )}
+      </div>
+
+      {e.kind === 'sports' && e.boxScore && (
+        <div className="scoreboard card">
+          {(['away', 'home'] as const).map((side) => {
+            const t = e.boxScore![side];
+            return (
+              <div key={side} className={`sb-team ${t.winner ? 'won' : ''} ${e.rootingFor === side ? 'mine' : ''}`}>
+                {t.logo ? <img src={t.logo} alt="" /> : <div className="sb-abbr" style={{ background: t.color ?? 'var(--card-2)' }}>{(t.abbr ?? t.name).slice(0, 3)}</div>}
+                <div className="n">{t.name}{t.record ? <span className="muted"> ({t.record})</span> : null}</div>
+                <div className="sc num">{t.score ?? '–'}</div>
+              </div>
+            );
+          })}
+          <div className="sb-foot">{e.boxScore.status ?? 'Final'}{o ? <span className={`result ${o}`}>{o === 'W' ? 'Your team won' : o === 'L' ? 'Your team lost' : 'Draw'}</span> : null}</div>
+        </div>
+      )}
+
+      <TicketStub e={e} />
+
+      <div className="card card-pad rating-card">
+        <span className="muted">{upcoming ? 'Looking forward to it?' : 'How was it?'}</span>
+        <Stars value={e.rating} onChange={(v) => patch({ rating: v })} size={28} />
+      </div>
+
+      {e.setlist && <SetlistCard s={e.setlist} onRemove={() => { patch({ setlist: undefined }); toast('Setlist removed'); }} />}
+      {!e.setlist && music && (
+        <button className="finder-btn" onClick={() => setSheet('setlist')}>
+          <Icon.music /><div><b>Add the setlist</b><span>{upcoming ? 'Available on setlist.fm after the show' : 'From setlist.fm, or type it in Edit'}</span></div>
+        </button>
+      )}
+
+      {e.boxScore && e.boxScore.source === 'espn' && <BoxScoreCard b={e.boxScore} rooting={e.rootingFor} />}
+      {e.kind === 'sports' && e.boxScore?.source !== 'espn' && (
+        <button className="finder-btn" onClick={() => setSheet('game')}>
+          <Icon.trophy /><div><b>{e.boxScore ? 'Get the full box score' : 'Add the box score'}</b><span>From ESPN, by league and date</span></div>
+        </button>
+      )}
+
+      {e.companions.length > 0 && (
+        <div className="card card-pad"><div className="card-label"><Icon.people /> Went with</div><div className="people">{e.companions.map((c) => <a key={c} className="person" href={`#/events?q=${encodeURIComponent(c)}`}>{c}</a>)}</div></div>
+      )}
+      {e.notes && <div className="card card-pad"><div className="card-label">Notes</div><p className="notes">{e.notes}</p></div>}
+
+      <div className="actions">
+        <button className="btn" onClick={() => setSheet('edit')}><Icon.edit /> Edit</button>
+        <button className="btn danger" onClick={del}><Icon.trash /> Delete</button>
+      </div>
+      <p className="hint" style={{ textAlign: 'center' }}>Added {formatDate(e.createdAt.slice(0, 10))}</p>
+
+      {sheet === 'edit' && <EventForm existing={e} onClose={() => setSheet(null)} />}
+      {sheet === 'setlist' && (
+        <SetlistFinder artist={headliners[0]?.name ?? e.performers[0]?.name} date={e.date} onClose={() => setSheet(null)} onPick={(h) => {
+          patch({ setlist: h.setlist, tour: e.tour || h.tour });
+          if (!e.venueId) { const vid = useStore.getState().upsertVenue(h.venue); patch({ venueId: vid }); refineVenue(vid); }
+          setSheet(null);
+          toast(h.setlist.sets.length ? `Setlist added: ${songCount(h.setlist)} songs` : 'setlist.fm has no songs for this show yet');
+        }} />
+      )}
+      {sheet === 'game' && (
+        <GameFinder league={e.league} date={e.date} onClose={() => setSheet(null)} onPick={(p) => {
+          patch({ boxScore: p.box, league: p.leagueId, homeTeam: e.homeTeam || p.box.home.name, awayTeam: e.awayTeam || p.box.away.name });
+          if (!e.venueId && p.venue) { const vid = useStore.getState().upsertVenue(p.venue); patch({ venueId: vid }); refineVenue(vid); }
+          setSheet(null);
+          toast('Box score added');
+        }} />
+      )}
+    </div>
+  );
+}
+
+function TicketStub({ e }: { e: LiveEvent }) {
+  const s = e.seat, t = e.ticket;
+  const cells: [string, string | undefined][] = s.ga
+    ? [['Admission', 'GA'], ['Area', s.section]]
+    : [['Section', s.section], ['Row', s.row], ['Seat', s.seat]];
+  if (s.entrance) cells.push(['Entrance', s.entrance]);
+  const shown = cells.filter(([, v]) => v);
+  if (!shown.length && !t.price && !t.source) return null;
+  return (
+    <div className="stub">
+      <div className="stub-top">
+        <Icon.ticket />
+        <span>{t.quantity && t.quantity > 1 ? `${t.quantity} tickets` : 'Ticket'}</span>
+        {t.price !== undefined && <span className="stub-price num">{money(t.price, t.currency)}</span>}
+      </div>
+      {shown.length > 0 && (
+        <div className="stub-cells">
+          {shown.map(([k, v]) => <div key={k}><div className="k">{k}</div><div className="v">{v}</div></div>)}
+        </div>
+      )}
+      {t.source && <div className="stub-foot">Bought from {t.source}</div>}
+    </div>
+  );
+}
+
+function SetlistCard({ s, onRemove }: { s: Setlist; onRemove: () => void }) {
+  let n = 0;
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <div className="card setlist">
+      <div className="card-head">
+        <div><h2 className="card-title">Setlist</h2><div className="sub muted">{songCount(s)} songs{s.tour ? ` · ${s.tour}` : ''}</div></div>
+        {s.url && <a className="link small-link" href={s.url} target="_blank" rel="noreferrer">setlist.fm <Icon.ext /></a>}
+      </div>
+      {s.sets.map((set, i) => (
+        <div key={i} className="set">
+          {(s.sets.length > 1 || set.encore || set.name) && <div className="set-name">{setLabel(set, i, s.sets)}</div>}
+          <ol>
+            {set.songs.map((song, j) => (
+              <li key={j} className={song.tape ? 'tape' : ''}>
+                <span className="no num">{song.tape ? '' : ++n}</span>
+                <span className="nm">{song.name}
+                  {song.cover && <span className="meta"> ({song.cover} cover)</span>}
+                  {song.with && <span className="meta"> with {song.with}</span>}
+                  {song.info && <span className="meta"> · {song.info}</span>}
+                  {song.tape && <span className="meta"> · tape</span>}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ))}
+      <div className="card-foot">
+        {s.source === 'setlist.fm' ? <span className="faint">From setlist.fm, {formatDate(s.fetchedAt.slice(0, 10))}</span> : <span className="faint">Entered by hand</span>}
+        <button className="link" onClick={() => (confirm ? onRemove() : setConfirm(true))}>{confirm ? 'Tap to remove' : 'Remove'}</button>
+      </div>
+    </div>
+  );
+}
+
+function BoxScoreCard({ b, rooting }: { b: BoxScore; rooting?: 'home' | 'away' }) {
+  const [more, setMore] = useState(false);
+  const baseball = leagueById(b.league)?.sport === 'baseball';
+  const hasPeriods = b.periodLabels.length > 0;
+  return (
+    <div className="card boxscore">
+      <div className="card-head">
+        <div><h2 className="card-title">Box score</h2>{b.headline && <div className="sub muted">{b.headline}</div>}</div>
+        {b.url && <a className="link small-link" href={b.url} target="_blank" rel="noreferrer">ESPN <Icon.ext /></a>}
+      </div>
+      {hasPeriods && (
+        <div className="linescore-wrap">
+          <table className="linescore num">
+            <thead><tr><th />{b.periodLabels.map((p) => <th key={p}>{p}</th>)}<th className="t">{baseball ? 'R' : 'T'}</th>{baseball && <><th className="t">H</th><th className="t">E</th></>}</tr></thead>
+            <tbody>
+              {(['away', 'home'] as const).map((side) => {
+                const t = b[side];
+                return (
+                  <tr key={side} className={rooting === side ? 'mine' : ''}>
+                    <th>{t.abbr ?? t.name}</th>
+                    {b.periodLabels.map((_, i) => <td key={i}>{t.periods[i] ?? ''}</td>)}
+                    <td className="t">{t.score}</td>
+                    {baseball && <><td className="t">{t.hits ?? ''}</td><td className="t">{t.errors ?? ''}</td></>}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {b.leaders.length > 0 && (
+        <>
+          <div className="box-sub">Leaders</div>
+          <div className="leaders">
+            {(['away', 'home'] as const).map((side) => (
+              <div key={side}>
+                <div className="leader-team">{b[side].abbr ?? b[side].name}</div>
+                {b.leaders.filter((l) => l.team === side).map((l, i) => (
+                  <div key={i} className="leader"><span className="muted">{l.category}</span><span>{l.name}</span><span className="faint">{l.value}</span></div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      {(b.stats.length > 0 || b.scoring.length > 0) && (
+        <button className="row more-row" onClick={() => setMore(!more)}>
+          <div className="main"><div className="title" style={{ fontSize: 15 }}>{more ? 'Hide details' : 'Team stats and scoring'}</div></div>
+        </button>
+      )}
+      {more && b.stats.length > 0 && (
+        <table className="teamstats num">
+          <thead><tr><th>{b.away.abbr ?? 'Away'}</th><th /><th>{b.home.abbr ?? 'Home'}</th></tr></thead>
+          <tbody>{b.stats.map((s) => <tr key={s.label}><td>{s.away}</td><th>{s.label}</th><td>{s.home}</td></tr>)}</tbody>
+        </table>
+      )}
+      {more && b.scoring.length > 0 && (
+        <>
+          <div className="box-sub">Scoring</div>
+          <ul className="plays">
+            {b.scoring.map((p, i) => (
+              <li key={i}><span className="when faint num">{[p.period, p.clock].filter(Boolean).join(' ')}</span><span className={`dot ${p.team ?? ''}`} />{p.team ? <b>{b[p.team].abbr ?? ''} </b> : null}{p.text}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      <div className="card-foot">
+        <span className="faint">{b.attendance ? `Attendance ${int(b.attendance)} · ` : ''}ESPN, {formatDate(b.fetchedAt.slice(0, 10))}</span>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,103 @@
+import { useEffect, useState } from 'react';
+import type { Kind } from './core/types';
+import { backupToGitHub } from './state/backup';
+import { useStore } from './state/store';
+import { PromptHost, ToastHost, toast } from './ui/common';
+import { EventForm } from './ui/EventForm';
+import { EventScreen } from './ui/EventScreen';
+import { EventsScreen, VenueScreen } from './ui/EventsScreen';
+import { TokenExpiryBanner } from './ui/GitHubBackup';
+import { Icon } from './ui/icons';
+import { MapScreen } from './ui/MapScreen';
+import { PassportScreen } from './ui/PassportScreen';
+import { SettingsScreen } from './ui/SettingsScreen';
+
+type Route =
+  | { name: 'map' } | { name: 'events'; q?: string } | { name: 'passport' } | { name: 'settings' }
+  | { name: 'event'; id: string } | { name: 'venue'; id: string };
+
+const parse = (h: string): Route => {
+  let m = h.match(/^#\/event\/(.+)$/);
+  if (m) return { name: 'event', id: decodeURIComponent(m[1]) };
+  m = h.match(/^#\/venue\/(.+)$/);
+  if (m) return { name: 'venue', id: decodeURIComponent(m[1]) };
+  m = h.match(/^#\/events(?:\?q=(.*))?$/);
+  if (m) return { name: 'events', q: m[1] !== undefined ? decodeURIComponent(m[1]) : undefined };
+  if (h === '#/passport') return { name: 'passport' };
+  if (h === '#/settings') return { name: 'settings' };
+  return { name: 'map' };
+};
+
+const TITLES: Record<Route['name'], string> = { map: '', events: 'Events', passport: 'Passport', settings: 'Settings', event: '', venue: 'Venue' };
+
+export default function App() {
+  const [route, setRoute] = useState<Route>(() => parse(location.hash));
+  const hydrated = useStore((s) => s.hydrated);
+  const [adding, setAdding] = useState<null | { kind?: Kind }>(null);
+
+  useEffect(() => {
+    const on = () => { setRoute(parse(location.hash)); window.scrollTo(0, 0); };
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+
+  // Automatic GitHub backup: on launch, ~20s after any change, and when the app goes to the background.
+  useEffect(() => {
+    if (!hydrated) return;
+    navigator.storage?.persist?.().catch(() => {});
+    let warned = false;
+    const run = () => backupToGitHub().catch((e) => {
+      if (!warned) { warned = true; toast(`GitHub backup failed: ${(e as Error).message}`); }
+    });
+    run();
+    let timer: number | undefined;
+    const unsub = useStore.subscribe((s, prev) => {
+      if (s.events !== prev.events || s.venues !== prev.venues) { clearTimeout(timer); timer = window.setTimeout(run, 20000); }
+    });
+    const onHide = () => { if (document.visibilityState === 'hidden') { clearTimeout(timer); run(); } };
+    document.addEventListener('visibilitychange', onHide);
+    return () => { unsub(); clearTimeout(timer); document.removeEventListener('visibilitychange', onHide); };
+  }, [hydrated]);
+
+  if (!hydrated) return <div className="splash">Loading…</div>;
+
+  const sub = route.name === 'event' || route.name === 'venue';
+  const tab = sub ? null : route.name;
+  const home = route.name === 'map';
+
+  return (
+    <div className={`app ${home ? 'app-home' : ''}`}>
+      {!home && (
+        <header className="topbar">
+          <div className="pill" style={{ visibility: sub ? 'visible' : 'hidden' }}>
+            <button className="icon-btn" aria-label="Back" onClick={() => (history.length > 1 ? history.back() : (location.hash = '#/'))}><Icon.back /></button>
+          </div>
+          <h1>{TITLES[route.name]}</h1>
+          <div className="pill" style={{ visibility: 'hidden' }}><span className="icon-btn" /></div>
+        </header>
+      )}
+      {route.name !== 'settings' && !home && <TokenExpiryBanner />}
+
+      {route.name === 'map' && <MapScreen onAdd={() => setAdding({})} />}
+      {route.name === 'events' && <EventsScreen query={route.q} />}
+      {route.name === 'passport' && <PassportScreen />}
+      {route.name === 'settings' && <SettingsScreen />}
+      {route.name === 'event' && <EventScreen key={route.id} id={route.id} />}
+      {route.name === 'venue' && <VenueScreen key={route.id} id={route.id} />}
+
+      <nav className="tabbar">
+        <div className="tabs">
+          <a className={`tab ${tab === 'map' ? 'on' : ''}`} href="#/" aria-label="Map"><Icon.globe /></a>
+          <a className={`tab ${tab === 'events' ? 'on' : ''}`} href="#/events" aria-label="Events"><Icon.list /></a>
+          <a className={`tab ${tab === 'passport' ? 'on' : ''}`} href="#/passport" aria-label="Passport"><Icon.passport /></a>
+          <a className={`tab ${tab === 'settings' ? 'on' : ''}`} href="#/settings" aria-label="Settings"><Icon.gear /></a>
+        </div>
+        <button className="fab" aria-label="Add event" onClick={() => setAdding({})}><Icon.plus /></button>
+      </nav>
+
+      {adding && <EventForm defaultKind={adding.kind} onClose={() => setAdding(null)} onSaved={(id) => (location.hash = `#/event/${encodeURIComponent(id)}`)} />}
+      <ToastHost />
+      <PromptHost />
+    </div>
+  );
+}

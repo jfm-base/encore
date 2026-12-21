@@ -1,0 +1,183 @@
+/** Dates are local calendar dates, YYYY-MM-DD. */
+export type ISODate = string;
+
+export const KINDS = ['concert', 'festival', 'sports', 'theatre', 'classical', 'comedy', 'other'] as const;
+export type Kind = (typeof KINDS)[number];
+
+export const KIND_LABEL: Record<Kind, string> = {
+  concert: 'Concert',
+  festival: 'Festival',
+  sports: 'Sports',
+  theatre: 'Theatre & musicals',
+  classical: 'Classical & opera',
+  comedy: 'Comedy',
+  other: 'Other',
+};
+export const KIND_SHORT: Record<Kind, string> = {
+  concert: 'Concerts', festival: 'Festivals', sports: 'Sports', theatre: 'Theatre', classical: 'Classical', comedy: 'Comedy', other: 'Other',
+};
+/** Pin and accent colours, chosen to read on the dark map and on light cards. */
+export const KIND_COLOR: Record<Kind, string> = {
+  concert: '#ff4f8b',
+  festival: '#b46cff',
+  sports: '#2fd27a',
+  theatre: '#ffb224',
+  classical: '#4aa3ff',
+  comedy: '#ff7a2f',
+  other: '#9aa3ad',
+};
+
+export interface Venue {
+  id: string;
+  name: string;
+  city: string;
+  region?: string;
+  country?: string;
+  /** ISO 3166-1 alpha-2, for flags and country counts. */
+  countryCode?: string;
+  lat?: number;
+  lng?: number;
+  /** True when the coordinates are only the city's (e.g. from setlist.fm), not the building's. */
+  approx?: boolean;
+  setlistfmId?: string;
+}
+
+export type PerformerRole = 'headliner' | 'support' | 'guest';
+export interface Performer { name: string; role: PerformerRole; mbid?: string }
+
+export interface Seat {
+  ga?: boolean;
+  section?: string;
+  row?: string;
+  seat?: string;
+  /** Gate, entrance, level, box… */
+  entrance?: string;
+}
+
+export interface Ticket {
+  /** What you paid in total, fees included. */
+  price?: number;
+  currency?: string;
+  source?: string;
+  quantity?: number;
+}
+
+export interface SetlistSong {
+  name: string;
+  info?: string;
+  /** Original artist when the song is a cover. */
+  cover?: string;
+  /** Guest performer. */
+  with?: string;
+  /** Played from tape (intro/outro music). */
+  tape?: boolean;
+}
+export interface SetlistSet { name?: string; encore?: number; songs: SetlistSong[] }
+export interface Setlist {
+  source: 'setlist.fm' | 'manual';
+  id?: string;
+  url?: string;
+  artist: string;
+  tour?: string;
+  sets: SetlistSet[];
+  fetchedAt: string;
+}
+
+export interface TeamLine {
+  id?: string;
+  name: string;
+  abbr?: string;
+  logo?: string;
+  color?: string;
+  score?: string;
+  /** Points per period (innings, quarters, halves…), as shown. */
+  periods: string[];
+  winner?: boolean;
+  record?: string;
+  /** Baseball. */
+  hits?: number;
+  errors?: number;
+}
+export interface TeamStat { label: string; home: string; away: string }
+export interface ScoringPlay { period?: string; clock?: string; text: string; team?: 'home' | 'away' }
+export interface Leader { team: 'home' | 'away'; category: string; name: string; value: string }
+export interface BoxScore {
+  source: 'espn' | 'manual';
+  league: string;
+  eventId?: string;
+  url?: string;
+  status?: string;
+  home: TeamLine;
+  away: TeamLine;
+  periodLabels: string[];
+  stats: TeamStat[];
+  scoring: ScoringPlay[];
+  leaders: Leader[];
+  attendance?: number;
+  headline?: string;
+  fetchedAt: string;
+}
+
+export interface LiveEvent {
+  id: string;
+  kind: Kind;
+  /** For sports: "Away at Home" is filled in automatically if left blank. */
+  title: string;
+  date: ISODate;
+  /** Last day, for multi-day festivals. */
+  endDate?: ISODate;
+  time?: string;
+  venueId?: string;
+  performers: Performer[];
+  tour?: string;
+  /** Sports */
+  league?: string;
+  homeTeam?: string;
+  awayTeam?: string;
+  rootingFor?: 'home' | 'away';
+  seat: Seat;
+  ticket: Ticket;
+  companions: string[];
+  /** 1–5 */
+  rating?: number;
+  notes?: string;
+  setlist?: Setlist;
+  boxScore?: BoxScore;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GitHubBackupConfig {
+  enabled: boolean;
+  owner: string;
+  repo: string;
+  token: string;
+  tokenExpiresAt?: string;
+  defaultBranch?: string;
+  lastBackupAt?: string;
+  lastHash?: string;
+  lastError?: string;
+}
+
+export type MapStyle = 'minimal' | 'detailed';
+
+export interface Settings {
+  /** Device-only */
+  githubBackup?: GitHubBackupConfig;
+  backupPassphrase?: string;
+  /** Shared */
+  currency?: string;
+  mapStyle?: MapStyle;
+  homeName?: string;
+  sample?: boolean;
+}
+
+export interface AppData {
+  events: LiveEvent[];
+  venues: Venue[];
+  settings: Settings;
+}
+
+export const emptyData = (): AppData => ({ events: [], venues: [], settings: {} });
+
+export const emptySeat = (): Seat => ({});

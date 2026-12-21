@@ -1,0 +1,47 @@
+# Encore lookup job. Lives in the PRIVATE backup repository as
+# .github/workflows/encore-lookup.yml (the app can install it for you).
+# The app starts it to fetch a setlist (setlist.fm) or, if ESPN can't be reached
+# from the phone, a box score. It reads only .github/encore and encore/lookups,
+# never the backups.
+name: Encore lookup
+
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        description: Lookup id (set by the app)
+        required: true
+      url:
+        description: Address to fetch (set by the app)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  lookup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github/encore
+            encore/lookups
+          sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Fetch
+        env:
+          LOOKUP_ID: ${{ inputs.id }}
+          LOOKUP_URL: ${{ inputs.url }}
+          SETLISTFM_API_KEY: ${{ secrets.SETLISTFM_API_KEY }}
+        run: node .github/encore/lookup.mjs
+      - name: Save
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add -A encore/lookups
+          git diff --cached --quiet || git commit -m "Lookup" -q
+          for i in 1 2 3 4 5; do git pull --rebase -q && git push -q && break; sleep $((i * 2)); done

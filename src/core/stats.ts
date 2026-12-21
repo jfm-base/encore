@@ -1,0 +1,152 @@
+import { outcome } from './espn';
+import { songCount } from './setlist';
+import { KINDS, type AppData, type Kind, type LiveEvent, type Venue } from './types';
+
+export const isUpcoming = (e: LiveEvent, today: string) => e.date > today;
+
+/** Newest first. */
+export const byDateDesc = (a: LiveEvent, b: LiveEvent) => b.date.localeCompare(a.date) || (b.time ?? '').localeCompare(a.time ?? '');
+export const byDateAsc = (a: LiveEvent, b: LiveEvent) => -byDateDesc(a, b);
+
+export const headliner = (e: LiveEvent) => e.performers.find((p) => p.role === 'headliner')?.name ?? e.performers[0]?.name;
+
+/** What a row shows as its main line. */
+export const eventTitle = (e: LiveEvent) => {
+  if (e.title) return e.title;
+  if (e.kind === 'sports' && e.homeTeam && e.awayTeam) return `${e.awayTeam} at ${e.homeTeam}`;
+  return headliner(e) ?? 'Untitled event';
+};
+
+export interface Count { key: string; label: string; n: number; sub?: string }
+
+const top = (m: Map<string, Count>, limit: number) => [...m.values()].sort((a, b) => b.n - a.n || a.label.localeCompare(b.label)).slice(0, limit);
+const bump = (m: Map<string, Count>, key: string, label: string, sub?: string) => {
+  const c = m.get(key);
+  if (c) c.n++; else m.set(key, { key, label, n: 1, sub });
+};
+
+export interface Stats {
+  total: number;
+  upcoming: number;
+  byKind: Record<Kind, number>;
+  byYear: { year: string; n: number; byKind: Record<Kind, number> }[];
+  venues: number;
+  cities: number;
+  countries: { code?: string; name: string; n: number }[];
+  topPerformers: Count[];
+  topVenues: Count[];
+  topSongs: Count[];
+  topCompanions: Count[];
+  songsHeard: number;
+  record: { w: number; l: number; d: number };
+  teams: Count[];
+  spent: { ccy: string; amount: number }[];
+  first?: LiveEvent;
+  latest?: LiveEvent;
+  busiestMonth?: { month: string; n: number };
+}
+
+const zero = (): Record<Kind, number> => Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<Kind, number>;
+
+export function computeStats(d: AppData, today: string, filter?: (e: LiveEvent) => boolean): Stats {
+  const venues = new Map(d.venues.map((v) => [v.id, v]));
+  const all = d.events.filter((e) => !filter || filter(e));
+  const past = all.filter((e) => !isUpcoming(e, today)).sort(byDateAsc);
+  const byKind = zero();
+  const years = new Map<string, { year: string; n: number; byKind: Record<Kind, number> }>();
+  const vSeen = new Map<string, Count>();
+  const cities = new Set<string>();
+  const countries = new Map<string, { code?: string; name: string; n: number }>();
+  const perf = new Map<string, Count>();
+  const songs = new Map<string, Count>();
+  const comps = new Map<string, Count>();
+  const teams = new Map<string, Count>();
+  const months = new Map<string, number>();
+  const spent = new Map<string, number>();
+  const record = { w: 0, l: 0, d: 0 };
+  let songsHeard = 0;
+
+  for (const e of past) {
+    byKind[e.kind]++;
+    const y = e.date.slice(0, 4);
+    const yr = years.get(y) ?? { year: y, n: 0, byKind: zero() };
+    yr.n++; yr.byKind[e.kind]++;
+    years.set(y, yr);
+    months.set(e.date.slice(0, 7), (months.get(e.date.slice(0, 7)) ?? 0) + 1);
+    const v: Venue | undefined = e.venueId ? venues.get(e.venueId) : undefined;
+    if (v) {
+      bump(vSeen, v.id, v.name, v.city);
+      if (v.city) cities.add(`${v.city}|${v.countryCode ?? v.country ?? ''}`);
+      const ck = v.countryCode ?? v.country;
+      if (ck) {
+        const c = countries.get(ck) ?? { code: v.countryCode, name: v.country ?? v.countryCode ?? '', n: 0 };
+        c.n++; countries.set(ck, c);
+      }
+    }
+    if (e.kind !== 'sports') for (const p of e.performers) bump(perf, p.name.toLowerCase(), p.name);
+    for (const c of e.companions) bump(comps, c.trim().toLowerCase(), c.trim());
+    if (e.setlist) {
+      songsHeard += songCount(e.setlist);
+      for (const s of e.setlist.sets) for (const song of s.songs) {
+        if (song.tape) continue;
+        const artist = song.cover ?? e.setlist.artist;
+        bump(songs, `${song.name.toLowerCase()}|${artist.toLowerCase()}`, song.name, artist);
+      }
+    }
+    if (e.kind === 'sports') {
+      const side = e.rootingFor;
+      const team = side === 'home' ? e.homeTeam : side === 'away' ? e.awayTeam : undefined;
+      if (team) bump(teams, team.toLowerCase(), team);
+      const o = outcome(e.boxScore, side);
+      if (o === 'W') record.w++; else if (o === 'L') record.l++; else if (o === 'D') record.d++;
+    }
+    if (e.ticket.price) {
+      const ccy = e.ticket.currency || d.settings.currency || 'USD';
+      spent.set(ccy, (spent.get(ccy) ?? 0) + e.ticket.price);
+    }
+  }
+  const bm = [...months.entries()].sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0];
+  return {
+    total: past.length,
+    upcoming: all.filter((e) => isUpcoming(e, today)).length,
+    byKind,
+    byYear: [...years.values()].sort((a, b) => a.year.localeCompare(b.year)),
+    venues: vSeen.size,
+    cities: cities.size,
+    countries: [...countries.values()].sort((a, b) => b.n - a.n),
+    topPerformers: top(perf, 10),
+    topVenues: top(vSeen, 10),
+    topSongs: top(songs, 10).filter((s) => s.n > 1),
+    topCompanions: top(comps, 8),
+    songsHeard,
+    record,
+    teams: top(teams, 6),
+    spent: [...spent.entries()].map(([ccy, amount]) => ({ ccy, amount })).sort((a, b) => b.amount - a.amount),
+    first: past[0],
+    latest: past[past.length - 1],
+    busiestMonth: bm && bm[1] > 1 ? { month: bm[0], n: bm[1] } : undefined,
+  };
+}
+
+/** Venues with at least one event and coordinates, with their events, for the map. */
+export interface Pin { venue: Venue; events: LiveEvent[]; kind: Kind; lat: number; lng: number }
+export function pins(d: AppData, filter?: (e: LiveEvent) => boolean): Pin[] {
+  const by = new Map<string, LiveEvent[]>();
+  for (const e of d.events) {
+    if (!e.venueId || (filter && !filter(e))) continue;
+    by.set(e.venueId, [...(by.get(e.venueId) ?? []), e]);
+  }
+  const out: Pin[] = [];
+  for (const v of d.venues) {
+    const evs = by.get(v.id);
+    if (!evs || v.lat === undefined || v.lng === undefined) continue;
+    // The colour is the venue's most frequent kind (ties: most recent).
+    const n = zero();
+    for (const e of evs) n[e.kind]++;
+    const sorted = [...evs].sort(byDateDesc);
+    const most = Math.max(...KINDS.map((k) => n[k]));
+    const kind = sorted.find((e) => n[e.kind] === most)!.kind;
+    out.push({ venue: v, events: sorted, kind, lat: v.lat, lng: v.lng });
+  }
+  return out;
+}
