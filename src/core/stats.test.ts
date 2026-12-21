@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fromBackup, toBackup } from './io';
 import { sampleData } from './sample';
+import { makeFx } from './fx';
 import { computeStats, pins } from './stats';
 import type { AppData } from './types';
 
@@ -19,7 +20,8 @@ describe('stats', () => {
     expect(s.songsHeard).toBe(6);
     expect(s.first?.id).toBe('s1');
     expect(s.latest?.id).toBe('s12');
-    expect(s.spent.find((x) => x.ccy === 'GBP')?.amount).toBe(518);
+    expect(s.spent.byCurrency.find((x) => x.ccy === 'GBP')?.amount).toBe(518);
+    expect(s.spent.events).toBe(12);
     expect(s.byYear.map((y) => y.year)).toEqual(['2019', '2021', '2022', '2023', '2024', '2025', '2026']);
   });
 
@@ -33,6 +35,30 @@ describe('stats', () => {
     const fest = p.find((x) => x.venue.id === 's-festhalle')!;
     expect(fest.events).toHaveLength(2);
     expect(fest.kind).toBe('concert');
+  });
+});
+
+describe('ticket spending', () => {
+  it("converts every ticket into the base currency at the rate on the event's date", () => {
+    // Units per 1 EUR: USD 1.10 before 2024, 1.20 from then on; GBP 0.85; AUD 1.60.
+    const rates = {
+      USD: { dates: ['2019-01-01', '2024-01-01'], values: [1.1, 1.2] },
+      GBP: { dates: ['2019-01-01'], values: [0.85] },
+      AUD: { dates: ['2019-01-01'], values: [1.6] },
+    };
+    const fx = makeFx('EUR', rates);
+    const d = data();
+    const s = computeStats(d, '2026-12-21', undefined, fx, rates);
+    const usd = 89 + 64 + 25 + 145; // all before 2024
+    const expected = usd / 1.1 + 518 / 0.85 + (110 + 65) / 1.6 + 160 + 48 + 79;
+    expect(s.spent.base).toBe('EUR');
+    expect(s.spent.total).toBeCloseTo(expected, 6);
+    expect(s.spent.missingRates).toEqual([]);
+  });
+
+  it('says which currencies have no rates yet', () => {
+    const s = computeStats(data(), '2026-12-21', undefined, makeFx('GBP', {}), {});
+    expect(s.spent.missingRates.sort()).toEqual(['AUD', 'GBP', 'USD']);
   });
 });
 

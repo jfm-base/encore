@@ -1,4 +1,5 @@
 import { outcome } from './espn';
+import { convert, identityFx, missingCurrencies, type Fx, type RateTable } from './fx';
 import { songCount } from './setlist';
 import { KINDS, type AppData, type Kind, type LiveEvent, type Venue } from './types';
 
@@ -40,7 +41,8 @@ export interface Stats {
   songsHeard: number;
   record: { w: number; l: number; d: number };
   teams: Count[];
-  spent: { ccy: string; amount: number }[];
+  /** Ticket spending in the base currency, converted at each event's date. */
+  spent: { base: string; total: number; events: number; byCurrency: { ccy: string; amount: number }[]; missingRates: string[] };
   first?: LiveEvent;
   latest?: LiveEvent;
   busiestMonth?: { month: string; n: number };
@@ -48,7 +50,7 @@ export interface Stats {
 
 const zero = (): Record<Kind, number> => Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<Kind, number>;
 
-export function computeStats(d: AppData, today: string, filter?: (e: LiveEvent) => boolean): Stats {
+export function computeStats(d: AppData, today: string, filter?: (e: LiveEvent) => boolean, fx: Fx = identityFx(d.settings.currency || 'USD'), rates?: RateTable): Stats {
   const venues = new Map(d.venues.map((v) => [v.id, v]));
   const all = d.events.filter((e) => !filter || filter(e));
   const past = all.filter((e) => !isUpcoming(e, today)).sort(byDateAsc);
@@ -63,6 +65,7 @@ export function computeStats(d: AppData, today: string, filter?: (e: LiveEvent) 
   const teams = new Map<string, Count>();
   const months = new Map<string, number>();
   const spent = new Map<string, number>();
+  let spentTotal = 0, spentEvents = 0;
   const record = { w: 0, l: 0, d: 0 };
   let songsHeard = 0;
 
@@ -101,8 +104,10 @@ export function computeStats(d: AppData, today: string, filter?: (e: LiveEvent) 
       if (o === 'W') record.w++; else if (o === 'L') record.l++; else if (o === 'D') record.d++;
     }
     if (e.ticket.price) {
-      const ccy = e.ticket.currency || d.settings.currency || 'USD';
+      const ccy = e.ticket.currency || fx.base;
       spent.set(ccy, (spent.get(ccy) ?? 0) + e.ticket.price);
+      spentTotal += convert(fx, e.ticket.price, ccy, fx.base, e.date);
+      spentEvents++;
     }
   }
   const bm = [...months.entries()].sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0];
@@ -121,7 +126,14 @@ export function computeStats(d: AppData, today: string, filter?: (e: LiveEvent) 
     songsHeard,
     record,
     teams: top(teams, 6),
-    spent: [...spent.entries()].map(([ccy, amount]) => ({ ccy, amount })).sort((a, b) => b.amount - a.amount),
+    spent: {
+      base: fx.base,
+      total: spentTotal,
+      events: spentEvents,
+      byCurrency: [...spent.entries()].map(([ccy, amount]) => ({ ccy, amount })).sort((a, b) => b.amount - a.amount),
+      // Only matters when something has to be converted.
+      missingRates: rates && [...spent.keys()].some((c) => c !== fx.base) ? missingCurrencies(rates, [...new Set([...spent.keys(), fx.base])]) : [],
+    },
     first: past[0],
     latest: past[past.length - 1],
     busiestMonth: bm && bm[1] > 1 ? { month: bm[0], n: bm[1] } : undefined,

@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { today } from '../core/dates';
 import { eventsCsv } from '../core/csv';
 import { guessCurrency } from '../core/format';
-import type { MapStyle } from '../core/types';
+import type { MapStyle, Theme } from '../core/types';
 import { backupText, openBackupText } from '../state/backup';
 import { installLookupJob, lookupJobInstalled, lookupScript, lookupWorkflow, SCRIPT_PATH, WORKFLOW_PATH } from '../state/lookup';
+import { useFxStore } from '../state/fx';
 import { selectData, useStore } from '../state/store';
 import { askPassphrase, Seg, Sheet, shareOrDownload, toast } from './common';
 import { EncryptionCard } from './Encryption';
@@ -22,6 +23,13 @@ export function SettingsScreen() {
       <div className="section-title">Setlists & box scores</div>
       <LookupCard />
 
+      <div className="section-title">Appearance</div>
+      <div className="card card-pad">
+        <Seg<Theme> value={settings.theme ?? 'system'} onChange={(v) => set({ theme: v })}
+          options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
+        <p className="hint" style={{ margin: '10px 2px 0' }}>System follows your iPhone's Light/Dark setting. This choice is kept on this device only.</p>
+      </div>
+
       <div className="section-title">Map</div>
       <div className="card card-pad">
         <Seg<MapStyle> value={settings.mapStyle ?? 'minimal'} onChange={(v) => set({ mapStyle: v })}
@@ -33,13 +41,8 @@ export function SettingsScreen() {
         </p>
       </div>
 
-      <div className="section-title">Tickets</div>
-      <div className="card card-pad">
-        <label className="field" style={{ marginBottom: 0 }}><span className="lbl">Default currency</span>
-          <input className="input" value={settings.currency ?? ''} placeholder={guessCurrency()} maxLength={3}
-            onChange={(e) => set({ currency: e.target.value.toUpperCase().replace(/[^A-Z]/g, '') || undefined })} />
-        </label>
-      </div>
+      <div className="section-title">Currency</div>
+      <CurrencyCard />
 
       <div className="section-title">Data</div>
       <DataCard />
@@ -49,6 +52,32 @@ export function SettingsScreen() {
         scores from ESPN, places from <a className="link" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>, outlines from Natural Earth.
       </p>
     </>
+  );
+}
+
+const CURRENCIES = ['USD', 'EUR', 'GBP', 'AUD', 'CAD', 'NZD', 'CHF', 'JPY', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'SGD', 'HKD', 'MXN', 'BRL', 'ZAR', 'INR', 'KRW', 'CNY'];
+
+function CurrencyCard() {
+  const chosen = useStore((s) => s.settings.currency);
+  const used = useStore((s) => [...new Set(s.events.map((e) => e.ticket.currency).filter(Boolean) as string[])].sort().join(','));
+  const base = chosen || guessCurrency();
+  const others = used.split(',').filter((c) => c && c !== base);
+  const fxError = useFxStore((s) => s.error);
+  return (
+    <div className="card card-pad">
+      <label className="field" style={{ marginBottom: 0 }}><span className="lbl">Your currency</span>
+        <select className="input" value={base} onChange={(e) => useStore.getState().setSettings({ currency: e.target.value })}>
+          {[...new Set([base, ...CURRENCIES])].map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+      </label>
+      <p className="hint" style={{ margin: '10px 2px 0' }}>
+        New tickets start in {base}, and the total spent in Passport is shown in it.
+        {!chosen && ' (Picked from your iPhone\'s region until you choose one.)'}
+        {others.length > 0 && <> Tickets in {others.join(', ')} are converted at the ECB exchange rate on the day of each event.</>}
+        {' '}A ticket keeps the currency it was entered in; change it on the event if it's wrong.
+      </p>
+      {fxError && others.length > 0 && <p className="hint err" style={{ margin: '8px 2px 0' }}>{fxError}. Totals count those tickets 1:1 until rates load.</p>}
+    </div>
   );
 }
 

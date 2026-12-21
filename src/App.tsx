@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { Kind } from './core/types';
 import { backupToGitHub } from './state/backup';
+import { fxNeeds, useFxStore } from './state/fx';
 import { useStore } from './state/store';
+import { applyTheme, followSystem } from './state/theme';
 import { PromptHost, ToastHost, toast } from './ui/common';
 import { EventForm } from './ui/EventForm';
 import { EventScreen } from './ui/EventScreen';
@@ -58,6 +60,22 @@ export default function App() {
     document.addEventListener('visibilitychange', onHide);
     return () => { unsub(); clearTimeout(timer); document.removeEventListener('visibilitychange', onHide); };
   }, [hydrated]);
+
+  // Appearance: the chosen theme, or the phone's under System.
+  const theme = useStore((s) => s.settings.theme);
+  useEffect(() => { if (hydrated) applyTheme(theme); }, [hydrated, theme]);
+  useEffect(() => followSystem(() => useStore.getState().settings.theme), []);
+
+  // Exchange rates for ticket totals: on launch, when currencies change, and when returning to the app.
+  const ccyKey = useStore((s) => `${s.settings.currency ?? ''}|${[...new Set(s.events.map((e) => e.ticket.currency ?? ''))].sort().join(',')}`);
+  useEffect(() => {
+    if (!hydrated) return;
+    const go = () => { const n = fxNeeds(); if (n) useFxStore.getState().ensure(n.currencies, n.from); };
+    go();
+    const onVis = () => document.visibilityState === 'visible' && go();
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [hydrated, ccyKey]);
 
   if (!hydrated) return <div className="splash">Loading…</div>;
 

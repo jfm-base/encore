@@ -10,7 +10,7 @@ export type BackupOutcome = 'uploaded' | 'unchanged' | 'disabled';
 const dataHash = () => {
   const d = selectData(useStore.getState());
   // Turning encryption on or off (or changing the passphrase) counts as a change.
-  const { githubBackup: _g, backupPassphrase: p, ...shared } = d.settings;
+  const { githubBackup: _g, backupPassphrase: p, theme: _t, ...shared } = d.settings;
   return contentHash(JSON.stringify([d.events, d.venues, shared, p ? contentHash(p) : '']));
 };
 

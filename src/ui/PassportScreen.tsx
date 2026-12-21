@@ -3,6 +3,7 @@ import { formatDate, formatMonth, today } from '../core/dates';
 import { flag, int, money, plural } from '../core/format';
 import { computeStats, eventTitle, type Count } from '../core/stats';
 import { KIND_COLOR, KIND_SHORT, KINDS, type Kind } from '../core/types';
+import { useFx, useFxStore } from '../state/fx';
 import { useStore } from '../state/store';
 import { Empty } from './common';
 
@@ -13,7 +14,10 @@ export function PassportScreen() {
   const now = today();
   const allYears = useMemo(() => [...new Set(events.filter((e) => e.date <= now).map((e) => e.date.slice(0, 4)))].sort().reverse(), [events, now]);
   const [year, setYear] = useState<string>('all');
-  const s = useMemo(() => computeStats({ events, venues, settings }, now, year === 'all' ? undefined : (e) => e.date.startsWith(year)), [events, venues, settings, now, year]);
+  const fx = useFx();
+  const rates = useFxStore((x) => x.table);
+  const fxLoading = useFxStore((x) => x.loading);
+  const s = useMemo(() => computeStats({ events, venues, settings }, now, year === 'all' ? undefined : (e) => e.date.startsWith(year), fx, rates), [events, venues, settings, now, year, fx, rates]);
   if (!events.length) return <Empty title="Your passport is empty"><p>Add events and your stats show up here.</p></Empty>;
 
   const maxYear = Math.max(1, ...s.byYear.map((y) => y.n));
@@ -47,7 +51,14 @@ export function PassportScreen() {
         <Tile k="Countries" v={int(s.countries.length)} sub={s.countries.slice(0, 8).map((c) => flag(c.code)).join(' ')} />
         <Tile k="Songs heard" v={int(s.songsHeard)} sub={s.songsHeard ? 'from setlists' : 'add setlists to count'} />
         {games > 0 && <Tile k="Your teams" v={`${s.record.w}–${s.record.l}${s.record.d ? `–${s.record.d}` : ''}`} sub={`W–L${s.record.d ? '–D' : ''} · ${Math.round((s.record.w / games) * 100)}% wins`} />}
-        {s.spent.length > 0 && <Tile k="Spent on tickets" v={money(s.spent[0].amount, s.spent[0].ccy, 0)} sub={s.spent.slice(1, 3).map((x) => money(x.amount, x.ccy, 0)).join(' + ') || undefined} />}
+        {s.spent.events > 0 && (
+          <Tile k="Spent on tickets" v={money(s.spent.total, s.spent.base, 0)}
+            sub={s.spent.missingRates.length
+              ? (fxLoading ? 'Loading exchange rates…' : `No rates yet for ${s.spent.missingRates.join(', ')}`)
+              : s.spent.byCurrency.length > 1
+                ? `${s.spent.byCurrency.length} currencies, at each show's rate`
+                : `${money(s.spent.total / s.spent.events, s.spent.base, 0)} per event`} />
+        )}
       </div>
 
       {year === 'all' && s.byYear.length > 1 && (

@@ -1,9 +1,9 @@
 import { emptyData, type AppData, type Settings } from './types';
 
 /** Settings that belong to this device (secrets, sync state) and never travel in a backup. */
-export const DEVICE_SETTINGS = ['githubBackup', 'backupPassphrase'] as const;
+export const DEVICE_SETTINGS = ['githubBackup', 'backupPassphrase', 'theme'] as const;
 type DeviceKey = (typeof DEVICE_SETTINGS)[number];
-export const deviceSettings = (s: Settings): Pick<Settings, DeviceKey> => ({ githubBackup: s.githubBackup, backupPassphrase: s.backupPassphrase });
+export const deviceSettings = (s: Settings): Pick<Settings, DeviceKey> => ({ githubBackup: s.githubBackup, backupPassphrase: s.backupPassphrase, theme: s.theme });
 
 /**
  * Backup file format, versioned so a later app (web or native Swift) can import it.
@@ -21,7 +21,7 @@ export interface BackupFile {
 }
 
 const shared = (s: Settings): Omit<Settings, DeviceKey> => {
-  const { githubBackup: _g, backupPassphrase: _b, ...rest } = s;
+  const { githubBackup: _g, backupPassphrase: _b, theme: _t, ...rest } = s;
   return rest;
 };
 

@@ -24,7 +24,10 @@ Open it in Safari, then Share → Add to Home Screen.
   type the final score.
 - **Passport**: totals by type and year, venues, cities, countries (with flags), most-seen
   performers, favourite venues, songs heard most often, your teams' win–loss record, who you go with
-  most, and what you've spent. Filter by year.
+  most, and what you've spent. Filter by year. Spending is totalled in your currency (Settings →
+  Currency), converting other currencies at the ECB rate on each event's date (Frankfurter API,
+  cached on the device).
+- **Appearance**: System, Light or Dark (Settings → Appearance), kept per device.
 - **Search** across artists, teams, venues, cities, songs, friends and notes.
 - **Backup**: automatic backups to a private GitHub repository, optional passphrase encryption
   (AES-256-GCM), JSON export/restore and a CSV export for spreadsheets.

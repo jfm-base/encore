@@ -67,3 +67,8 @@ export const timeAgo = (iso?: string): string => {
 };
 /** "March 2026" */
 export const formatMonth = (ym: string): string => fmt('my', { month: 'long', year: 'numeric' }).format(parseISODate(`${ym.slice(0, 7)}-01`));
+export const addDays = (s: ISODate, n: number): ISODate => {
+  const d = parseISODate(s);
+  d.setDate(d.getDate() + n);
+  return toISODate(d);
+};

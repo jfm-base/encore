@@ -8,6 +8,7 @@ import type { Topology, GeometryCollection } from 'topojson-specification';
 import countries50 from 'world-atlas/countries-50m.json';
 import type { Pin } from '../core/stats';
 import { KIND_COLOR, KINDS, type MapStyle } from '../core/types';
+import { isDark as dark } from '../state/theme';
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -63,7 +64,6 @@ const land = () => {
   return landCache;
 };
 
-const dark = () => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 
 const PALETTE = {
   dark: { ocean: '#070b14', land: '#1a2130', border: '#2c3547', coast: '#323d52', stroke: '#0b0f18' },
@@ -191,10 +191,15 @@ export function WorldMap({ pins, styleChoice, onPick, height, focus, padTop = 0 
       const id = near[0]?.properties?.venueId;
       if (id) pickRef.current(String(id));
     });
-    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
-    const onScheme = () => map.setStyle(styleChoice === 'detailed' ? detailedStyle() : minimalStyle());
-    mq?.addEventListener?.('change', onScheme);
-    return () => { mq?.removeEventListener?.('change', onScheme); map.remove(); mapRef.current = null; fitted.current = false; };
+    // Restyle when the theme changes (Settings, or the phone's appearance under System).
+    let shown = dark();
+    const watch = new MutationObserver(() => {
+      if (dark() === shown) return;
+      shown = dark();
+      map.setStyle(styleChoice === 'detailed' ? detailedStyle() : minimalStyle());
+    });
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => { watch.disconnect(); map.remove(); mapRef.current = null; fitted.current = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [styleChoice]);
 

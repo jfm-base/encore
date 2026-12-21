@@ -160,12 +160,16 @@ export interface GitHubBackupConfig {
 }
 
 export type MapStyle = 'minimal' | 'detailed';
+export type Theme = 'system' | 'light' | 'dark';
 
 export interface Settings {
   /** Device-only */
   githubBackup?: GitHubBackupConfig;
   backupPassphrase?: string;
+  /** Appearance on this device; system follows the iPhone's setting. */
+  theme?: Theme;
   /** Shared */
+  /** Currency for new tickets and for totals. */
   currency?: string;
   mapStyle?: MapStyle;
   homeName?: string;
