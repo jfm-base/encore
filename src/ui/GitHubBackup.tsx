@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { formatDate, timeAgo } from '../core/dates';
 import { checkRepo, listBackups, parseRepo, tokenExpiry, type RemoteBackup } from '../core/github';
-import { backupToGitHub, restoreFromGitHub } from '../state/backup';
+import { backupToGitHub, hasRealData, restoreFromGitHub } from '../state/backup';
 import { useStore } from '../state/store';
 import { Sheet, Toggle, askPassphrase, toast } from './common';
 
@@ -31,9 +31,16 @@ export function GitHubBackupCard() {
       // A new token gets the date typed with it; otherwise keep (or update) the stored one.
       setSettings({ githubBackup: { ...cfg, ...parsed, token: tok, enabled: true, defaultBranch: r.defaultBranch, tokenExpiresAt: expires || (token.trim() ? undefined : cfg?.tokenExpiresAt), lastError: undefined } });
       setToken('');
+      setShowHelp(false);
+      // A new or reinstalled app has nothing yet: never upload that over a real backup. Offer to restore instead.
+      if (!hasRealData()) {
+        const found = await listBackups(useStore.getState().settings.githubBackup!).catch(() => [] as RemoteBackup[]);
+        if (found.length) { toast('Connected. Choose a backup to restore'); setList(found); return; }
+        toast('Connected. Backups start once you add an event');
+        return;
+      }
       await backupToGitHub(true);
       toast('Connected. First backup saved to GitHub');
-      setShowHelp(false);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -43,6 +50,7 @@ export function GitHubBackupCard() {
 
   const backupNow = async () => {
     setBusy('backup');
+    if (!hasRealData()) { setBusy(null); toast('Nothing to back up yet. Restore a backup first, or add an event.'); return; }
     try { await backupToGitHub(true); toast('Backed up to GitHub'); }
     catch (e) { toast((e as Error).message); }
     finally { setBusy(null); }

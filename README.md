@@ -54,6 +54,11 @@ Settings → Backup. You need a **private** repository and a fine-grained token 
 **Contents**, **Actions** and **Workflows** set to *Read and write* (only Contents is needed for
 backups; the other two let the app install and start the setlist lookup job).
 
+On iPhone, a Home Screen app keeps its data to itself: removing the icon erases it, including the
+GitHub connection. To get it back, add the app again, connect the same repository and token (or
+a new token), and pick the latest backup from the list it offers. An empty or sample-only app
+never uploads, so connecting can't overwrite your backup.
+
 The app writes `encore/backups/YYYY-MM-DD.json` on launch, ~20 seconds after each change and when
 it goes to the background, if anything changed. Everything lives under `encore/`, so an existing
 private backup repository (e.g. the Net Worth one) can be shared.

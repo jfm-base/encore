@@ -2,8 +2,12 @@ import { today } from '../core/dates';
 import { BACKUP_DIR, GitHubError, checkRepo, contentHash, downloadFile, putFile } from '../core/github';
 import { decryptText, encryptText, isEncrypted, WrongPassphrase } from '../core/crypto';
 import { toBackup } from '../core/io';
+import { isSampleId } from '../core/sample';
 import type { AppData, GitHubBackupConfig } from '../core/types';
 import { selectData, useStore } from './store';
+
+/** Whether the app holds anything of yours (not just sample events) worth backing up. */
+export const hasRealData = () => useStore.getState().events.some((e) => !isSampleId(e.id));
 
 export type BackupOutcome = 'uploaded' | 'unchanged' | 'disabled';
 
@@ -68,8 +72,8 @@ export function backupToGitHub(force = false): Promise<BackupOutcome> {
     const data = selectData(useStore.getState());
     const hash = dataHash();
     if (!force && hash === cfg.lastHash) return 'unchanged';
-    // Never let an erased/empty app silently overwrite a real backup.
-    if (!force && data.events.length === 0) return 'unchanged';
+    // Never let an erased, empty or sample-data app overwrite a real backup, even when asked to.
+    if (!hasRealData()) return 'unchanged';
     try {
       const repo = await checkRepo(cfg);
       if (!repo.private) throw new GitHubError(`${repo.fullName} is public. Backups are paused so your data isn't exposed. Make the repository private to resume.`);
