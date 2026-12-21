@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { today } from '../core/dates';
 import { LEAGUES, leagueById } from '../core/espn';
-import { guessCurrency, parseAmount } from '../core/format';
+import { guessCurrency, money, parseAmount } from '../core/format';
 import { km, locateVenue } from '../core/geocode';
 import { parseManualSetlist, setlistToText, songCount } from '../core/setlist';
 import { KIND_COLOR, KIND_LABEL, KINDS, type BoxScore, type Kind, type LiveEvent, type Performer, type Venue } from '../core/types';
@@ -229,6 +229,9 @@ export function EventForm({ existing, defaultKind, onClose, onSaved }: { existin
           <label className="field"><span className="lbl">Bought from</span><input className="input" value={e.ticket.source ?? ''} onChange={(x) => set('ticket', { ...e.ticket, source: x.target.value || undefined })} placeholder="Ticketmaster, box office…" /></label>
           <label className="field"><span className="lbl">Tickets</span><input className="input" inputMode="numeric" value={e.ticket.quantity ?? ''} onChange={(x) => set('ticket', { ...e.ticket, quantity: Number(x.target.value) || undefined })} placeholder="1" /></label>
         </div>
+        {(e.ticket.quantity ?? 1) > 1 && Number(price) > 0 && (
+          <p className="hint" style={{ margin: '-4px 4px 12px' }}>Your share: {money(Number(price) / Math.round(e.ticket.quantity!), e.ticket.currency)} per ticket. Only that counts toward what you've spent.</p>
+        )}
 
         <div className="section-title">The night</div>
         <div className="field"><span className="lbl">Went with</span>

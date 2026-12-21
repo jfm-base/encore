@@ -3,7 +3,7 @@ import { dateRangeLabel, formatDate, formatTime, relativeDays, today } from '../
 import { leagueById, outcome } from '../core/espn';
 import { flag, int, money } from '../core/format';
 import { parseManualSetlist, setLabel, setlistToText, songCount } from '../core/setlist';
-import { actDay, acts, eventDays, eventTitle, type Act } from '../core/stats';
+import { actDay, acts, eventDays, eventTitle, yourShare, type Act } from '../core/stats';
 import { dayChip, dayLong, LineupSheet } from './Lineup';
 import { plural } from '../core/format';
 import { KIND_COLOR, KIND_LABEL, type BoxScore, type LiveEvent, type Performer, type Setlist } from '../core/types';
@@ -171,13 +171,15 @@ function TicketStub({ e }: { e: LiveEvent }) {
   if (s.entrance) cells.push(['Entrance', s.entrance]);
   const shown = cells.filter(([, v]) => v);
   if (!shown.length && !t.price && !t.source) return null;
+  const many = (t.quantity ?? 1) > 1;
   return (
     <div className="stub">
       <div className="stub-top">
         <Icon.ticket />
         <span>{t.quantity && t.quantity > 1 ? `${t.quantity} tickets` : 'Ticket'}</span>
-        {t.price !== undefined && <span className="stub-price num">{money(t.price, t.currency)}</span>}
+        {t.price !== undefined && <span className="stub-price num">{money(yourShare(t)!, t.currency)}{many ? <span className="stub-each"> each</span> : null}</span>}
       </div>
+      {many && t.price !== undefined && <div className="stub-total faint">{money(t.price, t.currency)} for {t.quantity} tickets; your {money(yourShare(t)!, t.currency)} counts toward what you've spent</div>}
       {shown.length > 0 && (
         <div className="stub-cells">
           {shown.map(([k, v]) => <div key={k}><div className="k">{k}</div><div className="v">{v}</div></div>)}

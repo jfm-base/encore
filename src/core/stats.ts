@@ -3,6 +3,10 @@ import { convert, identityFx, missingCurrencies, type Fx, type RateTable } from 
 import { songCount } from './setlist';
 import { KINDS, type AppData, type Kind, type LiveEvent, type Performer, type Setlist, type Venue } from './types';
 
+/** Your share of what was paid: the total split over the tickets bought (4 for 1,000 is 250). */
+export const yourShare = (t: { price?: number; quantity?: number }) =>
+  t.price === undefined ? undefined : t.price / Math.max(1, Math.round(t.quantity ?? 1));
+
 export const isUpcoming = (e: LiveEvent, today: string) => e.date > today;
 
 /** Newest first. */
@@ -148,10 +152,12 @@ export function computeStats(d: AppData, today: string, filter?: (e: LiveEvent) 
       const o = outcome(e.boxScore, side);
       if (o === 'W') record.w++; else if (o === 'L') record.l++; else if (o === 'D') record.d++;
     }
-    if (e.ticket.price) {
+    // Only your own ticket counts toward what you spent, not the ones bought for others.
+    const mine = yourShare(e.ticket);
+    if (mine) {
       const ccy = e.ticket.currency || fx.base;
-      spent.set(ccy, (spent.get(ccy) ?? 0) + e.ticket.price);
-      spentTotal += convert(fx, e.ticket.price, ccy, fx.base, e.date);
+      spent.set(ccy, (spent.get(ccy) ?? 0) + mine);
+      spentTotal += convert(fx, mine, ccy, fx.base, e.date);
       spentEvents++;
     }
   }

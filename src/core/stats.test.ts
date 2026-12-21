@@ -67,6 +67,13 @@ describe('stats', () => {
 });
 
 describe('ticket spending', () => {
+  it('counts only your share when several tickets were bought', () => {
+    const d = data();
+    d.events = d.events.filter((e) => e.id === 's7').map((e) => ({ ...e, ticket: { price: 1000, currency: 'GBP', quantity: 4 } }));
+    const s = computeStats({ ...d, settings: { currency: 'GBP' } }, '2026-12-21');
+    expect(s.spent.byCurrency.find((x) => x.ccy === 'GBP')?.amount).toBe(250);
+  });
+
   it("converts every ticket into the base currency at the rate on the event's date", () => {
     // Units per 1 EUR: USD 1.10 before 2024, 1.20 from then on; GBP 0.85; AUD 1.60.
     const rates = {
