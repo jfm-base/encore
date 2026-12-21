@@ -390,3 +390,14 @@ button:disabled { cursor: default; }
 .milestones .faint { grid-column: 2; font-size: 13px; }
 .milestones a { font-weight: 600; }
 .btn svg { width: 18px; height: 18px; flex-shrink: 0; }
+
+/* Import & fill in */
+.banner-error { display: block; background: color-mix(in srgb, var(--neg) 14%, var(--card)); }
+.banner:not(.banner-error):has(.import-list) { display: block; }
+.import-list { margin: 6px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.enrich { margin-bottom: 12px; }
+.enrich-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 16px; }
+.enrich-head .num { font-size: 20px; font-weight: 650; }
+.enrich .hint { margin: 6px 0 12px; }
+.enrich .hint.enrich-result { margin: 10px 0 0; color: var(--text); }
+.enrich-status { position: sticky; bottom: 8px; font-variant-numeric: tabular-nums; }

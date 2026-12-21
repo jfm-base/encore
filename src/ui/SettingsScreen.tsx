@@ -4,12 +4,13 @@ import { eventsCsv } from '../core/csv';
 import { guessCurrency } from '../core/format';
 import type { MapStyle, Theme } from '../core/types';
 import { backupText, openBackupText } from '../state/backup';
-import { installLookupJob, lookupJobInstalled, lookupScript, lookupWorkflow, SCRIPT_PATH, WORKFLOW_PATH } from '../state/lookup';
+import { installLookupJob, lookupJobState, type JobState, lookupScript, lookupWorkflow, SCRIPT_PATH, WORKFLOW_PATH } from '../state/lookup';
 import { useFxStore } from '../state/fx';
 import { selectData, useStore } from '../state/store';
 import { askPassphrase, Seg, Sheet, shareOrDownload, toast } from './common';
 import { EncryptionCard } from './Encryption';
 import { GitHubBackupCard } from './GitHubBackup';
+import { EnrichSheet, ImportSheet } from './ImportExport';
 
 export function SettingsScreen() {
   const settings = useStore((s) => s.settings);
@@ -43,6 +44,9 @@ export function SettingsScreen() {
 
       <div className="section-title">Currency</div>
       <CurrencyCard />
+
+      <div className="section-title">Import past events</div>
+      <ImportCard />
 
       <div className="section-title">Data</div>
       <DataCard />
@@ -83,7 +87,7 @@ function CurrencyCard() {
 
 function LookupCard() {
   const cfg = useStore((s) => s.settings.githubBackup);
-  const [state, setState] = useState<'unknown' | 'checking' | 'installed' | 'missing'>('unknown');
+  const [state, setState] = useState<'unknown' | 'checking' | JobState>('unknown');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [manual, setManual] = useState(false);
@@ -91,12 +95,12 @@ function LookupCard() {
   useEffect(() => {
     if (!cfg?.token) return;
     setState('checking');
-    lookupJobInstalled().then((ok) => setState(ok ? 'installed' : 'missing')).catch(() => setState('unknown'));
+    lookupJobState().then(setState).catch(() => setState('unknown'));
   }, [cfg?.token, cfg?.owner, cfg?.repo]);
 
   const install = async () => {
     setBusy(true); setError('');
-    try { await installLookupJob(); setState('installed'); toast('Lookup job added to your backup repository'); }
+    try { const was = state; await installLookupJob(); setState('current'); toast(was === 'outdated' ? 'Lookup job updated' : 'Lookup job added to your backup repository'); }
     catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   };
@@ -113,8 +117,8 @@ function LookupCard() {
         <>
           <ol className="steps" style={{ marginBottom: 12 }}>
             <li>
-              Lookup job: {state === 'installed' ? <b className="pos">installed ✓</b> : state === 'checking' ? 'checking…' : state === 'missing' ? <b>not installed</b> : 'unknown'}
-              {state !== 'installed' && <> <button className="link" disabled={busy} onClick={install}>{busy ? 'Installing…' : 'Install it'}</button></>}
+              Lookup job: {state === 'current' ? <b className="pos">installed ✓</b> : state === 'checking' ? 'checking…' : state === 'missing' ? <b>not installed</b> : state === 'outdated' ? <b>update available</b> : 'unknown'}
+              {state !== 'current' && state !== 'checking' && <> <button className="link" disabled={busy} onClick={install}>{busy ? 'Installing…' : state === 'outdated' ? 'Update it (adds bulk lookups)' : 'Install it'}</button></>}
             </li>
             <li>
               Get a free API key at <a className="link" href="https://www.setlist.fm/settings/api" target="_blank" rel="noreferrer">setlist.fm → Settings → API</a> (sign in, then apply for a non-commercial key).
@@ -146,6 +150,22 @@ function CodeFile({ name, text }: { name: string; text: string }) {
         <button className="btn small" onClick={() => navigator.clipboard?.writeText(text).then(() => toast('Copied'), () => toast('Copy failed'))}>Copy</button>
       </div>
       <pre className="code">{text}</pre>
+    </div>
+  );
+}
+
+function ImportCard() {
+  const [sheet, setSheet] = useState<null | 'import' | 'enrich'>(null);
+  const count = useStore((s) => s.events.length);
+  return (
+    <div className="card card-pad">
+      <p className="hint" style={{ margin: '0 2px 12px' }}>
+        Bring in shows from a spreadsheet: one row per event, made by hand or from your ticket emails. Then fetch their setlists, box scores and venue locations in one go.
+      </p>
+      <button className="btn primary block" onClick={() => setSheet('import')}>Import spreadsheet (CSV)…</button>
+      <button className="btn block" style={{ marginTop: 8 }} disabled={!count} onClick={() => setSheet('enrich')}>Fill in setlists, scores &amp; venues…</button>
+      {sheet === 'import' && <ImportSheet onClose={() => setSheet(null)} onDone={() => setSheet('enrich')} />}
+      {sheet === 'enrich' && <EnrichSheet onClose={() => setSheet(null)} />}
     </div>
   );
 }

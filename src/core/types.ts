@@ -143,6 +143,8 @@ export interface LiveEvent {
   notes?: string;
   setlist?: Setlist;
   boxScore?: BoxScore;
+  /** When a bulk lookup last found nothing, so it isn't asked again every time. */
+  checked?: { setlist?: string; boxScore?: string };
   createdAt: string;
   updatedAt: string;
 }

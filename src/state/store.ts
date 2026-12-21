@@ -27,6 +27,10 @@ interface Actions {
   saveEvent(e: EventInput): string;
   patchEvent(id: string, patch: Partial<LiveEvent>): void;
   deleteEvent(id: string): Undo;
+  /** Add many events at once (spreadsheet import); venues are matched or created. Returns the new ids. */
+  importEvents(rows: { event: EventInput; venue?: Omit<Venue, 'id'> }[]): string[];
+  /** Apply many patches at once (bulk setlists / box scores). */
+  patchEvents(patches: Record<string, Partial<LiveEvent>>): void;
   /** Adds the venue, or returns (and fills gaps in) the matching one. */
   upsertVenue(v: Omit<Venue, 'id'> & { id?: string }): string;
   updateVenue(id: string, patch: Partial<Venue>): void;
@@ -88,6 +92,44 @@ export const useStore = create<Store>()(
           const events = [...s.events.slice(0, index), ev, ...s.events.slice(index)];
           const venues = venue && !s.venues.some((v) => v.id === venue.id) ? [...s.venues, venue] : s.venues;
           return { events, venues };
+        });
+      },
+
+      importEvents(rows) {
+        const now = new Date().toISOString();
+        const venues = [...getState().venues];
+        const ids: string[] = [];
+        const added: LiveEvent[] = rows.map(({ event, venue }) => {
+          let venueId: string | undefined;
+          if (venue) {
+            const found = findVenue(venues, venue);
+            if (found) {
+              venueId = found.id;
+              // The sheet may know where a known venue is when we don't yet.
+              if (found.lat === undefined && venue.lat !== undefined) {
+                venues[venues.indexOf(found)] = { ...found, lat: venue.lat, lng: venue.lng, approx: venue.approx };
+              }
+            } else {
+              venueId = uid();
+              venues.push({ ...venue, id: venueId });
+            }
+          }
+          const id = event.id ?? uid();
+          ids.push(id);
+          return { ...event, id, venueId, createdAt: now, updatedAt: now } as LiveEvent;
+        });
+        setState((s) => {
+          const events = [...s.events, ...added];
+          return { events, venues: prune(events, venues) };
+        });
+        return ids;
+      },
+
+      patchEvents(patches) {
+        const now = new Date().toISOString();
+        setState((s) => {
+          const events = s.events.map((e) => (patches[e.id] ? { ...e, ...patches[e.id], updatedAt: now } : e));
+          return { events, venues: prune(events, s.venues) };
         });
       },
 

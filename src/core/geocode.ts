@@ -41,13 +41,25 @@ export async function searchPlaces(q: string): Promise<Place[]> {
 }
 
 /** Best-effort: the building's coordinates for a venue name and city. */
-export async function locateVenue(v: Pick<Venue, 'name' | 'city' | 'region' | 'country'>): Promise<Place | undefined> {
+export async function locateVenue(v: Pick<Venue, 'name' | 'city' | 'region' | 'country' | 'countryCode'>): Promise<Place | undefined> {
   const tries = [[v.name, v.city, v.region, v.country], [v.name, v.city]].map((p) => p.filter(Boolean).join(', '));
   for (const q of [...new Set(tries)]) {
     const hits = await searchPlaces(q).catch(() => []);
-    if (hits.length) return hits[0];
+    const hit = hits.find((h) => plausible(v, h));
+    if (hit) return hit;
   }
   return undefined;
+}
+
+const plain = (s: string | undefined) => ` ${(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()} `;
+
+/** A search hit is only used if it's in the venue's city or country (a "Roundhouse" in the wrong country is worse than none). */
+export function plausible(v: Pick<Venue, 'city' | 'country' | 'countryCode'>, h: Place): boolean {
+  if (!v.city && !v.country && !v.countryCode) return true;
+  const label = plain(`${h.label} ${h.city} ${h.region ?? ''} ${h.country ?? ''}`);
+  if (v.city && label.includes(plain(v.city))) return true;
+  if (v.countryCode && h.countryCode) return v.countryCode.toUpperCase() === h.countryCode.toUpperCase();
+  return !!v.country && label.includes(plain(v.country));
 }
 
 /** Great-circle distance in km. */

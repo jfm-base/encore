@@ -26,26 +26,51 @@ export const relayReady = () => {
  * workflow, then wait for its answer file. Takes ~20–60 seconds.
  */
 export async function viaGitHub(url: string, progress?: Progress): Promise<unknown> {
+  const res = await runJob(url, TIMEOUT_MS, progress) as { ok: boolean; body?: unknown; error?: string; status?: number };
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(res.error ?? 'The lookup failed.');
+  return res.body;
+}
+
+export interface BatchResult { key: string; ok: boolean; status?: number; body?: unknown; error?: string; skipped?: boolean }
+
+/** Most addresses one batch run fetches (the job stops at 400; setlist.fm allows ~1,440 a day). */
+export const BATCH_SIZE = 200;
+
+/**
+ * Fetch many addresses in one run of the lookup job. setlist.fm is asked at under
+ * 2 requests a second, so 200 take a little over 2 minutes.
+ */
+export async function viaGitHubBatch(items: { key: string; url: string }[], progress?: Progress): Promise<{ results: BatchResult[]; error?: string }> {
+  const cfg = useStore.getState().settings.githubBackup;
+  if (!cfg?.token) throw new GitHubError('Set up GitHub backup first (Settings → Backup).');
+  const id = uid();
+  progress?.('Sending the list to GitHub…');
+  await putFile(cfg, `${LOOKUP_DIR}/${id}.request.json`, JSON.stringify({ items }), `Lookup request (${items.length})`);
+  const res = await runJob('batch', 120_000 + items.length * 2_000, progress, id, items.length) as { ok: boolean; results?: BatchResult[]; error?: string };
+  if (!res.ok) throw new Error(res.error ?? 'The lookup failed.');
+  return { results: res.results ?? [], error: res.error };
+}
+
+/** Start the workflow and wait for its answer file. */
+async function runJob(url: string, timeoutMs: number, progress?: Progress, id = uid(), count = 1): Promise<unknown> {
   const cfg = useStore.getState().settings.githubBackup;
   if (!cfg?.token) throw new GitHubError('Set up GitHub backup first (Settings → Backup). Setlists are fetched through your backup repository.');
   const branch = cfg.defaultBranch ?? (await checkRepo(cfg)).defaultBranch;
-  const id = uid();
   progress?.('Starting the lookup on GitHub…');
   await dispatchWorkflow(cfg, WORKFLOW, branch, { id, url });
   const path = `${LOOKUP_DIR}/${id}.json`;
   const start = Date.now();
   await sleep(8000);
-  while (Date.now() - start < TIMEOUT_MS) {
-    progress?.(`Waiting for GitHub… ${Math.round((Date.now() - start) / 1000)}s`);
+  while (Date.now() - start < timeoutMs) {
+    const secs = Math.round((Date.now() - start) / 1000);
+    progress?.(count > 1 ? `GitHub is looking up ${count} shows… ${secs}s (about ${Math.ceil((count * 0.7 + 30) / 60)} min)` : `Waiting for GitHub… ${secs}s`);
     const text = await readFileIfExists(cfg, path).catch(() => null);
     if (text) {
       deleteFile(cfg, path, 'Lookup collected').catch(() => {});
-      const res = JSON.parse(text) as { ok: boolean; body?: unknown; error?: string; status?: number };
-      if (res.status === 404) return null;
-      if (!res.ok) throw new Error(res.error ?? 'The lookup failed.');
-      return res.body;
+      return JSON.parse(text);
     }
-    await sleep(3000);
+    await sleep(count > 1 ? 6000 : 3000);
   }
   throw new Error('GitHub didn\'t answer in time. Check the Actions tab of your backup repository for the "Encore lookup" run.');
 }
@@ -103,10 +128,15 @@ export async function installLookupJob(): Promise<void> {
   }
 }
 
-/** Is the job there, and when was it last run? */
-export async function lookupJobInstalled(): Promise<boolean> {
+export type JobState = 'missing' | 'outdated' | 'current';
+const version = (text: string | null) => text?.match(/encore-lookup v(\d+)/)?.[1] ?? (text ? '1' : null);
+
+/** Is the job installed, and is it the version this app expects? */
+export async function lookupJobState(): Promise<JobState> {
   const cfg = useStore.getState().settings.githubBackup;
-  if (!cfg?.token) return false;
+  if (!cfg?.token) return 'missing';
   const [wf, sc] = await Promise.all([readFileIfExists(cfg, WORKFLOW_PATH), readFileIfExists(cfg, SCRIPT_PATH)]);
-  return !!wf && !!sc;
+  if (!wf || !sc) return 'missing';
+  const want = version(lookupScript);
+  return version(sc) === want && version(wf) === want ? 'current' : 'outdated';
 }

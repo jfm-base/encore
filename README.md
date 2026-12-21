@@ -31,6 +31,8 @@ Open it in Safari, then Share → Add to Home Screen.
 - **Search** across artists, teams, venues, cities, songs, friends and notes.
 - **Backup**: automatic backups to a private GitHub repository, optional passphrase encryption
   (AES-256-GCM), JSON export/restore and a CSV export for spreadsheets.
+- **Import past events** from a spreadsheet, then fill in their setlists, box scores and venue
+  locations in bulk (see below).
 
 ## Data and privacy
 
@@ -64,6 +66,47 @@ The job only fetches `api.setlist.fm` and ESPN addresses, and reads only `.githu
 
 ESPN is called straight from the phone. If that ever fails, the app falls back to the same lookup job.
 ESPN's API is public but undocumented, so it can change without notice.
+
+## Importing past events
+
+Settings → Import past events → **Import spreadsheet (CSV)**. One row per event; the first row
+names the columns. Use **Get a template**, or export your events to CSV to see the format: an
+exported file imports back unchanged.
+
+- **Date** is required, plus a performer (**Headliners**) or, for games, **Away** and **Home**.
+- Dates like `2019-08-14`, `14.08.2019`, `14 Aug 2019`, `Aug 14, 2019` or `14/08/2019` all work.
+  For slash dates that read both ways (03/04/2019) the preview asks day-first or month-first.
+- Common column names are understood: Artist/Band → Headliners, Opener → Support, Price/Cost →
+  Paid, Stadium/Location → Venue, Visitor → Away, and so on. Unknown columns are listed and ignored.
+- Several names in one cell (support acts, friends) are separated by `;`.
+- **Type** is guessed when blank: rows with teams or a league are Sports, the rest Concerts.
+  **League** (e.g. `MLB`, `Premier League`, `Bundesliga`) is needed to fetch a box score.
+- A `£`, `€` or `$` in **Paid** sets the currency if there's no **Currency** column.
+- Events already in Encore (same day and headliner, or the same two teams) are skipped, so the same
+  file can be imported again after adding rows.
+
+A good way to build the file from ticket emails: search your mail for "your tickets", "order
+confirmation", "e-ticket" and the like from Ticketmaster, AXS, See Tickets, Eventim, StubHub, Dice
+and so on, and add a row per show. Order emails usually have the date, venue, section/row/seat and
+price.
+
+### Filling in details
+
+After an import, **Fill in setlists, scores & venues** looks up everything that's missing for past
+events:
+
+- **Setlists**: one GitHub job run per 200 shows. The app writes the list of searches to
+  `encore/lookups/<id>.request.json`, the job fetches them from setlist.fm (about 1.5 a second, under
+  its limit of 2) and saves all the answers in one file. Where an artist played twice that day, the
+  show in the event's city is chosen. setlist.fm keys allow about 1,440 requests a day; if that runs
+  out the rest are left for the next run. Needs the lookup job at v2: Settings shows **Update it**
+  if an older one is installed.
+- **Box scores**: from ESPN, matching both team names on the event's date and league.
+- **Venues**: placed using OpenStreetMap, one per second. A result is only used if it's in the
+  venue's city or country; venues that can't be found are pinned at their city.
+
+Events that were looked up and not found are remembered, so running it again only asks about new
+ones (tick "Also try again" to retry them).
 
 ## Develop
 
