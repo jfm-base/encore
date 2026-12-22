@@ -60,7 +60,12 @@ Tap an artist's name (on an event, in Passport, or in **All artists**) for every
 
 ### Upcoming shows
 
-An upcoming event shows a countdown, the night's running order (doors and each act's set time, set in Edit), **Calendar** (a calendar file with a reminder three hours before), and **Directions** in Maps.
+An upcoming event shows a countdown, the night's running order (doors and each act's set time, set in Edit), **Calendar** (Apple Calendar, Google Calendar, or a calendar file; with a reminder three hours before), and **Directions** in Maps.
+
+On iPhone, a Home Screen app can't open calendar files and Calendar isn't in the share sheet, so
+**Apple Calendar** opens a small page (`calendar.html`) in Safari that hands the event to Calendar's
+Add screen. The event travels in the address after `#`, so it never reaches a server. The page makes
+the file itself (a `text/calendar` blob), because Safari won't open `data:` links.
 
 ### Year in review
 
