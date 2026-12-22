@@ -32,7 +32,7 @@ export default defineConfig({
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { skipWaiting: true, clientsClaim: true, cleanupOutdatedCaches: true, navigateFallback: 'index.html', globPatterns: ['**/*.{js,mjs,css,html,png,svg}'], maximumFileSizeToCacheInBytes: 5 * 1024 * 1024 },
+      workbox: { skipWaiting: true, clientsClaim: true, cleanupOutdatedCaches: true, navigateFallback: 'index.html', navigateFallbackDenylist: [/calendar\.html/], globPatterns: ['**/*.{js,mjs,css,html,png,svg}'], maximumFileSizeToCacheInBytes: 5 * 1024 * 1024 },
     }),
   ],
   test: { include: ['src/**/*.test.ts'] },

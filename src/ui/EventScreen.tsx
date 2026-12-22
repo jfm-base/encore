@@ -243,36 +243,49 @@ function UpcomingCard({ e }: { e: LiveEvent }) {
 }
 
 /**
- * Add to a calendar. A Home Screen app on iPhone can't download files, so a
- * plain calendar-file link does nothing there: Apple Calendar goes through the
- * share sheet instead, Google Calendar through a ready-filled web page, and the
- * file download stays for computers.
+ * Add to a calendar. A Home Screen app on iPhone can't download or open files,
+ * and Calendar isn't in the share sheet, so Apple Calendar opens a small page
+ * in Safari (which can hand the event to Calendar's own Add screen), with the
+ * event in the address after "#" so it never reaches a server. Google Calendar
+ * is a ready-filled web page; the file download is for computers.
  */
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
 function CalendarSheet({ e, venue, onClose }: { e: LiveEvent; venue?: Venue; onClose: () => void }) {
+  const ics = icsFor(e, venue);
   const name = `${eventTitle(e).replace(/[^\w -]+/g, '').slice(0, 40).trim() || 'event'}.ics`;
-  const file = () => new File([icsFor(e, venue)], name, { type: 'text/calendar' });
-  const canShareFile = (() => { try { return !!navigator.canShare?.({ files: [file()] }); } catch { return false; } })();
+  const page = `${new URL('calendar.html', location.origin + location.pathname).href}#${encodeURIComponent(ics)}`;
   const download = () => {
     const a = document.createElement('a');
-    a.href = `data:text/calendar;charset=utf-8,${encodeURIComponent(icsFor(e, venue))}`;
+    a.href = `data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}`;
     a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
   };
+  const toSafari = () => {
+    // iOS opens x-safari-https:// links in the Safari app itself, not inside this app.
+    const standalone = (navigator as Navigator & { standalone?: boolean }).standalone || matchMedia('(display-mode: standalone)').matches;
+    if (standalone) location.href = `x-safari-${page}`;
+    else window.open(page, '_blank');
+    onClose();
+  };
+  const canShareFile = (() => { try { return !!navigator.canShare?.({ files: [new File([ics], name, { type: 'text/calendar' })] }); } catch { return false; } })();
   const share = async () => {
-    try { await navigator.share({ files: [file()] }); onClose(); }
-    catch (err) { if ((err as Error).name !== 'AbortError') toast('Couldn\'t open the share sheet. Try Google Calendar, or the file download.'); }
+    try { await navigator.share({ files: [new File([ics], name, { type: 'text/calendar' })] }); onClose(); }
+    catch (err) { if ((err as Error).name !== 'AbortError') toast('Couldn\'t open the share sheet.'); }
   };
   return (
     <Sheet title="Add to calendar" onClose={onClose}>
       <div className="cal-options">
-        {canShareFile && (
+        {isIOS() && (
           <>
-            <button className="btn primary block" onClick={share}><Icon.calendar /> Apple Calendar</button>
-            <p className="hint">Opens the share sheet: choose <b>Calendar</b>, or, if it isn't listed, <b>Save to Files</b>, then open the file in Files and tap <b>Add</b>.</p>
+            <button className="btn primary block" onClick={toSafari}><Icon.calendar /> Apple Calendar</button>
+            <p className="hint">Opens the event in Safari: tap <b>Add to Calendar</b> there, then <b>Add</b>. Switch back to Encore when you're done.</p>
           </>
         )}
         <a className="btn block" href={googleCalendarUrl(e, venue)} target="_blank" rel="noreferrer" onClick={onClose}>Google Calendar</a>
-        <button className="btn block" onClick={() => { download(); onClose(); }}>Download calendar file (.ics)</button>
+        {isIOS()
+          ? canShareFile && <button className="btn block" onClick={share}>Share the calendar file</button>
+          : <button className="btn block" onClick={() => { download(); onClose(); }}>Download calendar file (.ics)</button>}
         <p className="hint">The entry starts at doors (or the first set) and runs three hours, with a reminder three hours before. Your seats and the running order go in its notes.</p>
       </div>
     </Sheet>
