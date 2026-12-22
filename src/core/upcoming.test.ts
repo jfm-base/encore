@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countdown, googleCalendarUrl, icsFor, photoWindow, photosShortcutUrl, schedule, soon, toPhoneTime, venueOffset, instant } from './upcoming';
+import { countdown, googleCalendarUrl, icsFor, photoWindow, photosShortcutUrl, schedule, soon, toPhoneTime, venueOffset, instant, photoDays } from './upcoming';
 import type { LiveEvent } from './types';
 
 const e: LiveEvent = {
@@ -60,7 +60,7 @@ describe('photos from that night', () => {
   it('runs the Shortcut by name with the window', () => {
     const u = photosShortcutUrl({ ...base, id: 'x', kind: 'concert', title: '', time: '19:00', performers: [{ name: 'Deftones', role: 'headliner' }], seat: {}, ticket: {}, companions: [], createdAt: '', updatedAt: '' } as LiveEvent);
     expect(u.startsWith('shortcuts://run-shortcut?name=Encore%20Photos&input=text&text=')).toBe(true);
-    expect(JSON.parse(decodeURIComponent(u.split('text=')[1]))).toEqual({ start: '2024-06-06T16:00:00Z', end: '2024-06-07T03:00:00Z', title: 'Deftones' });
+    expect(JSON.parse(decodeURIComponent(u.split('text=')[1]))).toEqual({ start: '2024-06-05T23:59:59Z', end: '2024-06-07T00:00:00Z', title: 'Deftones' });
   });
 });
 
@@ -88,5 +88,13 @@ describe('exact moments for the Shortcut', () => {
   it('sends the venue time as UTC', () => {
     expect(instant('2026-11-22T17:00:00', { countryCode: 'DE' })).toBe('2026-11-22T16:00:00Z');
     expect(instant('2027-06-06T16:00:00', { countryCode: 'US', lng: -80.84, lat: 35.2 })).toBe('2027-06-06T20:00:00Z');
+  });
+});
+
+describe('photo days', () => {
+  it('covers the show day, and every day of a festival', () => {
+    const d = (x: string) => Date.parse(x);
+    expect(photoDays(d('2026-11-22T16:00:00Z'), d('2026-11-23T02:00:00Z'))).toEqual({ start: '2026-11-21T23:59:59Z', end: '2026-11-23T00:00:00Z' });
+    expect(photoDays(d('2026-07-03T09:00:00Z'), d('2026-07-06T03:00:00Z'))).toEqual({ start: '2026-07-02T23:59:59Z', end: '2026-07-06T00:00:00Z' });
   });
 });

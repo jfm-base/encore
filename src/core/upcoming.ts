@@ -116,14 +116,16 @@ export function photoWindow(e: Pick<LiveEvent, 'date' | 'endDate' | 'time' | 'do
 
 /**
  * Runs the Photos Shortcut with the event's window (and its name, for the Shortcut to show).
- * The window is in the venue's time; it's sent as the exact moment in UTC
- * ("2026-11-22T16:00:00Z"), which Shortcuts reads the same whatever the phone's
- * language, region, 12/24-hour setting or time zone.
+ * Find Photos compares Date Taken by day only, ignoring the time, so the edges
+ * sent are the last second of the day before the show and the start of the day
+ * after (in the phone's time zone): "is after start" and "is before end" then
+ * match the show's day(s), whether Shortcuts compares days or exact times.
+ * Sent in UTC ISO 8601, which Shortcuts reads whatever the phone's settings.
  */
 export function photosShortcutUrl(e: LiveEvent, v?: Pick<Venue, 'lat' | 'lng' | 'countryCode'>): string {
   const w = photoWindow(e);
-  const at = (local: string) => instant(local, v);
-  const text = JSON.stringify({ start: at(w.start), end: at(w.end), title: eventTitle(e) });
+  const { start, end } = photoDays(Date.parse(instant(w.start, v)), Date.parse(instant(w.end, v)));
+  const text = JSON.stringify({ start, end, title: eventTitle(e) });
   return `shortcuts://run-shortcut?name=${encodeURIComponent(PHOTOS_SHORTCUT)}&input=text&text=${encodeURIComponent(text)}`;
 }
 
@@ -188,4 +190,16 @@ export function instant(local: string, v?: Pick<Venue, 'lat' | 'lng' | 'countryC
   const [h, mi] = t.split(':').map(Number);
   const ms = off === undefined ? new Date(y, mo - 1, da, h, mi).getTime() : Date.UTC(y, mo - 1, da, h, mi) - off * 3600_000;
   return new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+/** The phone-time days a window covers, as edges just outside them (see photosShortcutUrl). */
+export function photoDays(startMs: number, endMs: number): { start: string; end: string } {
+  const a = new Date(startMs);
+  const b = new Date(endMs - 4 * 3600_000); // a window ending at 3 AM belongs to the evening before
+  const last = b.getTime() < a.getTime() ? a : b;
+  const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
+  return {
+    start: iso(new Date(new Date(a.getFullYear(), a.getMonth(), a.getDate()).getTime() - 1000)),
+    end: iso(new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1)),
+  };
 }
