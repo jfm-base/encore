@@ -20,7 +20,7 @@ export function PhotosShortcutSteps() {
       </p>
       <ol className="hint steps">
         <li>Open the <b>Shortcuts</b> app, tap <b>+</b>, then tap the name at the top and call it <b>{PHOTOS_SHORTCUT}</b> (exactly).</li>
-        <li>Tap <b>(i)</b> at the bottom, turn on <b>Show in Share Sheet</b> if that's the only way to get a Receive step, then in the <b>Receive … from</b> step at the top tap the types and keep only <b>Text</b>. ("from Nowhere" is fine.)</li>
+        <li>After the next step, a <b>Receive … from</b> step appears at the top: tap its types (e.g. "Images and 2 more") and keep only <b>Text</b>. "from Nowhere" is fine.</li>
         <li>Add <b>Get Dictionary from Input</b>. It should read "Get dictionary from <b>Shortcut Input</b>"; if not, tap the blue word and pick Shortcut Input.</li>
         <li>Add <b>Get Dictionary Value</b>: Get <b>Value</b> for <code>start</code> in <b>Dictionary</b>. Tap its result bubble later and <b>Rename</b> it to <b>Start</b> if you like.</li>
         <li>Add <b>Get Dictionary Value</b> again, for <code>end</code>. Shortcuts links it to the previous step ("in Dictionary Value"): tap that and pick <b>Dictionary</b>.</li>
