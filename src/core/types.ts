@@ -132,6 +132,44 @@ export interface BoxScore {
   fetchedAt: string;
 }
 
+/** One driver's line in a race, sprint or qualifying classification. */
+export interface RaceLine {
+  pos: number;
+  /** "1", or "R" retired, "D" disqualified, "W" withdrawn, "N" not classified. */
+  posText: string;
+  driver: string;
+  code?: string;
+  number?: string;
+  team: string;
+  grid?: number;
+  laps?: number;
+  /** "Finished", "+1 Lap", "Retired", "Collision"… */
+  status?: string;
+  /** Race time for the winner, the gap for the rest; or the best qualifying lap. */
+  time?: string;
+  points?: number;
+  fastestLap?: boolean;
+}
+
+/** A Formula 1 Grand Prix weekend's results (from Jolpica, the Ergast F1 API). */
+export interface RaceResult {
+  source: 'jolpica' | 'manual';
+  series: 'f1';
+  season: string;
+  round: number;
+  name: string;
+  circuit: string;
+  url?: string;
+  /** Race day; the weekend starts up to three days earlier. */
+  raceDate: ISODate;
+  /** First day of the weekend (practice). */
+  weekendStart?: ISODate;
+  race: RaceLine[];
+  sprint?: RaceLine[];
+  qualifying?: RaceLine[];
+  fetchedAt: string;
+}
+
 export interface LiveEvent {
   id: string;
   kind: Kind;
@@ -159,7 +197,10 @@ export interface LiveEvent {
   boxScore?: BoxScore;
   /** When a bulk lookup last found nothing, so it isn't asked again every time. */
   /** When a lookup last found nothing; `lineup` is when the night's venue was searched for other acts. */
-  checked?: { setlist?: string; boxScore?: string; lineup?: string };
+  checked?: { setlist?: string; boxScore?: string; lineup?: string; race?: string };
+  /** Motor racing: the weekend's results, and the driver or team you were cheering for. */
+  race?: RaceResult;
+  favourite?: string;
   createdAt: string;
   updatedAt: string;
 }

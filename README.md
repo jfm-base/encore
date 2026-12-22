@@ -43,6 +43,12 @@ Open it in Safari, then Share → Add to Home Screen.
   missing, such as openers, without changing anything you entered), then fill in their setlists, box scores and venue
   locations in bulk (see below).
 
+### Formula 1
+
+Pick **Sports**, then **Formula 1** as the league. The form swaps the two teams for a Grand Prix name and a "Cheering for" driver or team (a surname, code like NOR, or team name). **Find the Grand Prix** lists the season, with the weekend that includes your date at the top. Picking one fills in the name and puts the circuit on the map. It also adds the results: the race, plus the sprint and qualifying when there were any. The event page shows the podium, how your driver did, and the full order, with your driver highlighted.
+
+Results come from [Jolpica](https://github.com/jolpica/jolpica-f1), the free successor to the Ergast F1 API, fetched straight from the phone (no key or lookup job). Any date during the weekend works, practice days included. In a spreadsheet import, use `League` = `F1` (or `Formula 1`) and put the Grand Prix in `Event`. **Fill in details → Formula 1 results** then finds the results for every past race at once.
+
 ## Data and privacy
 
 Everything is stored on the device in IndexedDB; the app has no server of its own. The GitHub token

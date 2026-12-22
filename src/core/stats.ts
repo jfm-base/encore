@@ -56,6 +56,8 @@ export const setlists = (e: LiveEvent): Setlist[] => [e.setlist, ...e.performers
 export const eventTitle = (e: LiveEvent) => {
   if (e.title) return e.title;
   if (e.kind === 'sports' && e.homeTeam && e.awayTeam) return `${e.awayTeam} at ${e.homeTeam}`;
+  if (e.kind === 'sports' && e.race) return e.race.name;
+  if (e.kind === 'sports' && e.league === 'f1') return 'Formula 1';
   return headliner(e) ?? 'Untitled event';
 };
 

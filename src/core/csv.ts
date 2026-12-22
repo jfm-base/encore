@@ -1,4 +1,5 @@
-import { LEAGUES, leagueById, outcome } from './espn';
+import { LEAGUES, leagueLabel, outcome } from './espn';
+import { raceSummary } from './f1';
 import { parseManualSetlist, songCount } from './setlist';
 import { byDateAsc, eventTitle } from './stats';
 import { KIND_LABEL, KINDS, type AppData, type BoxScore, type ISODate, type Kind, type LiveEvent, type Performer, type Venue } from './types';
@@ -62,9 +63,9 @@ export function eventsCsv(d: AppData): string {
       'Date': e.date, 'End date': e.endDate, 'Time': e.time, 'Type': KIND_LABEL[e.kind], 'Event': e.title || eventTitle(e),
       'Headliners': e.performers.filter((p) => p.role === 'headliner').map((p) => p.name).join('; '),
       'Support': e.performers.filter((p) => p.role !== 'headliner').map((p) => p.name).join('; '),
-      'Tour': e.tour, 'League': e.league ? leagueById(e.league)?.label ?? e.league : '', 'Away': e.awayTeam, 'Home': e.homeTeam,
-      'Cheering for': e.rootingFor === 'home' ? e.homeTeam : e.rootingFor === 'away' ? e.awayTeam : '',
-      'Score': b ? `${b.away.score ?? ''}-${b.home.score ?? ''}` : '', 'Result': outcome(b, e.rootingFor),
+      'Tour': e.tour, 'League': leagueLabel(e.league), 'Away': e.awayTeam, 'Home': e.homeTeam,
+      'Cheering for': e.favourite ?? (e.rootingFor === 'home' ? e.homeTeam : e.rootingFor === 'away' ? e.awayTeam : ''),
+      'Score': b ? `${b.away.score ?? ''}-${b.home.score ?? ''}` : '', 'Result': e.race?.race.length ? raceSummary(e) : outcome(b, e.rootingFor),
       'Venue': v?.name, 'City': v?.city, 'Region': v?.region, 'Country': v?.country, 'Latitude': v?.lat, 'Longitude': v?.lng,
       'GA': e.seat.ga ? 'yes' : '', 'Section': e.seat.section, 'Row': e.seat.row, 'Seat': e.seat.seat, 'Entrance': e.seat.entrance,
       'Paid': e.ticket.price, 'Currency': e.ticket.price !== undefined ? e.ticket.currency : '', 'Tickets': e.ticket.quantity, 'Bought from': e.ticket.source,
@@ -173,6 +174,7 @@ export const parseKind = (raw: string): Kind | undefined => {
 const parseLeague = (raw: string): string | undefined => {
   const s = raw.trim().toLowerCase();
   if (!s) return undefined;
+  if (/^(f1|formula ?(1|one)|grand prix)$/.test(s)) return 'f1';
   return LEAGUES.find((l) => l.id === s || l.label.toLowerCase() === s || l.league === s)?.id ?? raw.trim();
 };
 
@@ -228,8 +230,9 @@ export function readSheet(text: string, opts: { dayFirst?: boolean; currency?: s
     const headliners = list(get('Headliners'));
     const support = list(get('Support'));
     const title = get('Event');
-    if (kind === 'sports' ? !(title || (away && home)) : !(title || headliners.length)) {
-      out.errors.push({ line, message: kind === 'sports' ? 'A game needs both teams, or an event name.' : 'Needs a performer (Headliners) or an event name.' });
+    const racing = parseLeague(get('League') ?? '') === 'f1';
+    if (kind === 'sports' ? !(title || (away && home) || racing) : !(title || headliners.length)) {
+      out.errors.push({ line, message: kind === 'sports' ? 'A game needs both teams, or an event name (a race needs League F1, or the Grand Prix name).' : 'Needs a performer (Headliners) or an event name.' });
       return;
     }
     const performers: Performer[] = kind === 'sports' ? [] : [
@@ -246,7 +249,7 @@ export function readSheet(text: string, opts: { dayFirst?: boolean; currency?: s
     const rootingFor = !cheer ? undefined
       : cheer === 'home' || (home && cheer === home.toLowerCase()) ? 'home' as const
       : cheer === 'away' || (away && cheer === away.toLowerCase()) ? 'away' as const : undefined;
-    if (cheer && !rootingFor) warnings.push(`"Cheering for" (${get('Cheering for')}) matches neither team.`);
+    if (cheer && !rootingFor && !racing) warnings.push(`"Cheering for" (${get('Cheering for')}) matches neither team.`);
 
     let boxScore: BoxScore | undefined;
     const sc = get('Score').match(/(\d+)\s*[-–:]\s*(\d+)/);
@@ -283,6 +286,7 @@ export function readSheet(text: string, opts: { dayFirst?: boolean; currency?: s
       performers,
       ...(get('Tour') ? { tour: get('Tour') } : {}),
       ...(kind === 'sports' ? { league: parseLeague(get('League')), homeTeam: home || undefined, awayTeam: away || undefined, rootingFor } : {}),
+      ...(kind === 'sports' && racing && get('Cheering for') ? { favourite: get('Cheering for') } : {}),
       seat: {
         ...(ga ? { ga: true } : {}),
         ...(get('Section') && !/^general admission$/i.test(get('Section')) ? { section: get('Section') } : {}),
@@ -323,7 +327,7 @@ export function mergeRow(cur: LiveEvent, row: Omit<LiveEvent, 'id' | 'createdAt'
   const extra = row.performers.filter((p) => !have.has(norm(p.name)));
   if (extra.length) patch.performers = [...cur.performers, ...extra.map((p): Performer => ({ name: p.name, role: p.role === 'headliner' && cur.performers.some((x) => x.role === 'headliner') ? 'support' : p.role }))];
   const blank = (v: unknown) => v === undefined || v === null || v === '';
-  for (const k of ['title', 'endDate', 'time', 'tour', 'league', 'homeTeam', 'awayTeam', 'rootingFor', 'notes', 'rating', 'setlist'] as const) {
+  for (const k of ['title', 'endDate', 'time', 'tour', 'league', 'homeTeam', 'awayTeam', 'rootingFor', 'favourite', 'notes', 'rating', 'setlist'] as const) {
     if (blank(cur[k]) && !blank(row[k])) (patch as Record<string, unknown>)[k] = row[k];
   }
   const fill = <T extends object>(a: T, b: T): T | undefined => {

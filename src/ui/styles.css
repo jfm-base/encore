@@ -425,3 +425,24 @@ button:disabled { cursor: default; }
 .enrich-status { position: sticky; bottom: 8px; font-variant-numeric: tabular-nums; }
 
 .update-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0 12px; }
+
+/* Formula 1 */
+.podium { display: flex; align-items: flex-end; justify-content: center; gap: 8px; padding: 6px 18px 14px; }
+.podium .step { flex: 1; max-width: 110px; text-align: center; }
+.podium .who { font-weight: 800; font-size: 18px; letter-spacing: .02em; }
+.podium .team { font-size: 12px; color: var(--text-2); margin: 2px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.podium .block { border-radius: 10px 10px 4px 4px; display: flex; align-items: flex-start; justify-content: center; padding-top: 6px; font-weight: 800; font-size: 20px; color: #1b1406; }
+.podium .p1 .block { height: 64px; background: linear-gradient(#ffe07a, #e6b93a); }
+.podium .p2 .block { height: 46px; background: linear-gradient(#e9ecef, #b9c0c8); }
+.podium .p3 .block { height: 34px; background: linear-gradient(#f0b98a, #c9824c); }
+.podium .mine .who { color: var(--k, var(--accent)); }
+.race-mine { margin: 0 18px 12px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--k, var(--accent)) 12%, var(--card)); font-size: 14px; line-height: 1.5; }
+.race-tabs { margin: 0 18px 8px; }
+.classif { width: calc(100% - 36px); margin: 0 18px 8px; border-collapse: collapse; font-size: 14px; }
+.classif td { padding: 7px 4px; border-top: 1px solid var(--hair); vertical-align: top; }
+.classif .pos { width: 26px; color: var(--text-2); font-weight: 600; }
+.classif .drv .faint { font-size: 12px; }
+.classif .tm { text-align: right; white-space: nowrap; color: var(--text-2); font-size: 13px; }
+.classif .pts { text-align: right; width: 34px; font-weight: 600; font-size: 13px; }
+.classif tr.mine td { background: color-mix(in srgb, var(--k, var(--accent)) 12%, transparent); }
+.tag-mine { font-size: 12px; font-weight: 700; color: var(--accent); }

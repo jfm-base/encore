@@ -1,22 +1,23 @@
 import { useState } from 'react';
 import { dateRangeLabel, formatDate, formatTime, relativeDays, today } from '../core/dates';
-import { leagueById, outcome } from '../core/espn';
+import { isRacing, leagueById, leagueLabel, outcome } from '../core/espn';
+import { isFavourite } from '../core/f1';
 import { flag, int, money } from '../core/format';
 import { parseManualSetlist, setLabel, setlistToText, songCount } from '../core/setlist';
 import { actDay, acts, eventDays, eventTitle, yourShare, type Act } from '../core/stats';
 import { dayChip, dayLong, LineupSheet } from './Lineup';
 import { plural } from '../core/format';
-import { KIND_COLOR, KIND_LABEL, type BoxScore, type LiveEvent, type Performer, type Setlist } from '../core/types';
+import { KIND_COLOR, KIND_LABEL, type BoxScore, type LiveEvent, type Performer, type RaceLine, type RaceResult, type Setlist } from '../core/types';
 import { useStore } from '../state/store';
 import { Sheet, Stars, toast, toastUndo } from './common';
 import { EventForm, refineVenue } from './EventForm';
-import { GameFinder, SetlistFinder } from './Finders';
+import { GameFinder, RaceFinder, SetlistFinder } from './Finders';
 import { Icon } from './icons';
 
 export function EventScreen({ id, day }: { id: string; day?: string }) {
   const e = useStore((s) => s.events.find((x) => x.id === id));
   const venue = useStore((s) => s.venues.find((v) => v.id === e?.venueId));
-  const [sheet, setSheet] = useState<null | 'edit' | 'setlist' | 'game' | 'lineup'>(null);
+  const [sheet, setSheet] = useState<null | 'edit' | 'setlist' | 'game' | 'lineup' | 'race'>(null);
   const [pickedDay, setDay] = useState(day);
   if (!e) return <div className="empty"><h2>Event not found</h2><p>It may have been deleted.</p><a className="btn" href="#/events">All events</a></div>;
 
@@ -30,6 +31,7 @@ export function EventScreen({ id, day }: { id: string; day?: string }) {
   const main = lineup.find((a) => a.main);
   const others = lineup.filter((a) => !a.main);
   const fest = e.kind === 'festival';
+  const racing = e.kind === 'sports' && isRacing(e.league);
   const days = eventDays(e);
   const selDay = pickedDay && days.includes(pickedDay) ? pickedDay : days[0];
   const dayOf = (a: Act) => actDay(e, e.performers[a.index]);
@@ -45,7 +47,7 @@ export function EventScreen({ id, day }: { id: string; day?: string }) {
   return (
     <div className="event-screen" style={{ ['--k' as string]: KIND_COLOR[e.kind] }}>
       <div className="ev-hero">
-        <div className="kind-label"><span className="kind-dot" style={{ background: KIND_COLOR[e.kind] }} />{KIND_LABEL[e.kind]}{e.league ? ` · ${leagueById(e.league)?.label ?? e.league}` : ''}</div>
+        <div className="kind-label"><span className="kind-dot" style={{ background: KIND_COLOR[e.kind] }} />{KIND_LABEL[e.kind]}{e.league ? ` · ${leagueLabel(e.league)}` : ''}</div>
         {/* Openers follow the headliner in the title, unless the night has a name of its own (a festival). */}
         <h2>{eventTitle(e)}{support.length > 0 && !e.title && !fest && <span className="ev-with"> with {listNames(support.map((p) => p.name))}</span>}</h2>
         {fest && others.length > 0 && <div className="ev-sub">{plural(others.length, 'act')} you saw{days.length > 1 ? ` over ${days.length} days` : ''}</div>}
@@ -125,7 +127,20 @@ export function EventScreen({ id, day }: { id: string; day?: string }) {
       )}
 
       {e.boxScore && e.boxScore.source === 'espn' && <BoxScoreCard b={e.boxScore} rooting={e.rootingFor} />}
-      {e.kind === 'sports' && e.boxScore?.source !== 'espn' && (
+      {racing && e.race && e.race.race.length > 0 && <RaceCard r={e.race} fav={e.favourite} onRemove={() => { patch({ race: undefined }); toast('Results removed'); }} />}
+      {racing && !(e.race && e.race.race.length > 0) && (
+        <button className="finder-btn" onClick={() => setSheet('race')}>
+          <Icon.trophy /><div><b>Add the race results</b><span>{upcoming ? 'Available a few hours after the race' : 'Race, sprint and qualifying, from the F1 database'}</span></div>
+        </button>
+      )}
+      {sheet === 'race' && <RaceFinder date={e.date} onClose={() => setSheet(null)} onPick={(p) => {
+        setSheet(null);
+        if (!p.result) { toast('No results for that race yet'); return; }
+        const cur = useStore.getState().events.find((x) => x.id === e.id);
+        patch({ race: p.result, ...(!cur?.title ? { title: p.result.name } : {}), ...(!cur?.venueId && p.venue ? { venueId: useStore.getState().upsertVenue(p.venue) } : {}) });
+        toast(`${p.result.name}: results added`);
+      }} />}
+      {e.kind === 'sports' && !racing && e.boxScore?.source !== 'espn' && (
         <button className="finder-btn" onClick={() => setSheet('game')}>
           <Icon.trophy /><div><b>{e.boxScore ? 'Get the full box score' : 'Add the box score'}</b><span>From ESPN, by league and date</span></div>
         </button>
@@ -186,6 +201,60 @@ function TicketStub({ e }: { e: LiveEvent }) {
         </div>
       )}
       {t.source && <div className="stub-foot">Bought from {t.source}</div>}
+    </div>
+  );
+}
+
+/** A Grand Prix weekend: podium, then the full classification of the race, sprint or qualifying. */
+function RaceCard({ r, fav, onRemove }: { r: RaceResult; fav?: string; onRemove: () => void }) {
+  const tabs = ([['race', 'Race', r.race], ['sprint', 'Sprint', r.sprint], ['qualifying', 'Qualifying', r.qualifying]] as const).filter(([, , l]) => l?.length);
+  const [tab, setTab] = useState<string>('race');
+  const [all, setAll] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const lines = (tabs.find(([k]) => k === tab)?.[2] ?? r.race) as RaceLine[];
+  const mine = r.race.filter((l) => isFavourite(l, fav));
+  const shown = all ? lines : lines.filter((l, i) => i < 10 || isFavourite(l, fav));
+  const finish = (l: RaceLine) => (/^\d+$/.test(l.posText) ? `P${l.posText}` : l.status ?? l.posText);
+  return (
+    <div className="card race">
+      <div className="card-head">
+        <div><h2 className="card-title">{r.name}</h2><div className="sub muted">Round {r.round} of the {r.season} season · {r.circuit}</div></div>
+        {r.url && <a className="link small-link" href={r.url} target="_blank" rel="noreferrer">Wikipedia <Icon.ext /></a>}
+      </div>
+      <div className="podium">
+        {[1, 0, 2].map((i) => r.race[i] && (
+          <div key={i} className={`step p${i + 1} ${isFavourite(r.race[i], fav) ? 'mine' : ''}`}>
+            <div className="who">{r.race[i].code ?? r.race[i].driver.split(' ').slice(-1)[0]}</div>
+            <div className="team">{r.race[i].team}</div>
+            <div className="block"><span>{i + 1}</span></div>
+          </div>
+        ))}
+      </div>
+      {mine.length > 0 && (
+        <div className="race-mine">
+          {mine.map((l) => <div key={l.driver}><b>{l.driver}</b> finished <b>{finish(l)}</b>{l.grid ? ` from P${l.grid}` : ''}{l.points ? ` · ${l.points} pts` : ''}{l.fastestLap ? ' · fastest lap' : ''}</div>)}
+        </div>
+      )}
+      {tabs.length > 1 && (
+        <div className="seg race-tabs">{tabs.map(([k, label]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>)}</div>
+      )}
+      <table className="classif">
+        <tbody>
+          {shown.map((l) => (
+            <tr key={`${tab}-${l.driver}`} className={isFavourite(l, fav) ? 'mine' : ''}>
+              <td className="pos num">{/^\d+$/.test(l.posText) ? l.posText : l.posText || '–'}</td>
+              <td className="drv"><b>{l.code ?? ''}</b> {l.driver}<div className="faint">{l.team}</div></td>
+              <td className="tm num">{tab === 'qualifying' ? l.time ?? '' : l.time ?? l.status ?? ''}{l.fastestLap && tab === 'race' ? <span className="fl" title="Fastest lap"> ⏱</span> : null}</td>
+              {tab !== 'qualifying' && <td className="pts num">{l.points ? `+${l.points}` : ''}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {lines.length > shown.length && <button className="row more-row" onClick={() => setAll(true)}><div className="main"><div className="title" style={{ fontSize: 15 }}>All {lines.length} drivers</div></div></button>}
+      <div className="card-foot">
+        <span className="faint">From the Ergast F1 database (Jolpica)</span>
+        <button className="link" onClick={() => (confirm ? onRemove() : setConfirm(true))}>{confirm ? 'Tap to remove' : 'Remove'}</button>
+      </div>
     </div>
   );
 }

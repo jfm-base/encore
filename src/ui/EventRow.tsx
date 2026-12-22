@@ -1,5 +1,6 @@
 import { formatMonthDay } from '../core/dates';
 import { outcome } from '../core/espn';
+import { raceSummary } from '../core/f1';
 import { songCount } from '../core/setlist';
 import { actDay, eventDays, eventTitle, setlists } from '../core/stats';
 import { KIND_COLOR, KIND_LABEL, type LiveEvent, type Venue } from '../core/types';
@@ -29,8 +30,9 @@ export function EventRow({ e, first, showYear, day }: { e: LiveEvent; first?: bo
       </div>
       <div className="end">
         {e.boxScore && <div className={`score ${o ?? ''}`}>{scoreLine(e)}</div>}
-        {!e.boxScore && songs > 0 && <div className="s">{songs} songs</div>}
-        {!e.boxScore && !songs && <div className="s kind-tag" style={{ color: KIND_COLOR[e.kind] }}>{KIND_LABEL[e.kind].split(' ')[0]}</div>}
+        {!e.boxScore && !!e.race?.race.length && <div className="s">{raceSummary(e)}</div>}
+        {!e.boxScore && !e.race?.race.length && songs > 0 && <div className="s">{songs} songs</div>}
+        {!e.boxScore && !e.race?.race.length && !songs && <div className="s kind-tag" style={{ color: KIND_COLOR[e.kind] }}>{KIND_LABEL[e.kind].split(' ')[0]}</div>}
       </div>
     </a>
   );

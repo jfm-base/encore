@@ -36,6 +36,12 @@ export const LEAGUES: League[] = [
 ];
 export const leagueById = (id: string | undefined) => LEAGUES.find((l) => l.id === id);
 
+/** Motor racing series (results by Grand Prix, not two teams and a score). Not on ESPN here. */
+export const SERIES = [{ id: 'f1', label: 'Formula 1', group: 'Motorsport' }] as const;
+export const isRacing = (id: string | undefined) => SERIES.some((x) => x.id === id);
+/** "NFL", "Formula 1"… for any league or series id. */
+export const leagueLabel = (id: string | undefined) => (id ? SERIES.find((x) => x.id === id)?.label ?? leagueById(id)?.label ?? id : '');
+
 export const scoreboardUrl = (l: League, date: ISODate) =>
   `${ESPN_API}/${l.sport}/${l.league}/scoreboard?dates=${date.replaceAll('-', '')}${l.extra ? `&${l.extra}` : ''}`;
 export const summaryUrl = (l: League, eventId: string) => `${ESPN_API}/${l.sport}/${l.league}/summary?event=${encodeURIComponent(eventId)}`;

@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { today } from '../core/dates';
-import { LEAGUES, leagueById } from '../core/espn';
+import { addDays, today } from '../core/dates';
+import { isRacing, LEAGUES, leagueById, SERIES } from '../core/espn';
+import { F1_LEAGUE, weekendStart } from '../core/f1';
 import { guessCurrency, money, parseAmount } from '../core/format';
 import { km, locateVenue } from '../core/geocode';
 import { parseManualSetlist, setlistToText, songCount } from '../core/setlist';
 import { KIND_COLOR, KIND_LABEL, KINDS, type BoxScore, type Kind, type LiveEvent, type Performer, type Venue } from '../core/types';
 import { useStore, type EventInput } from '../state/store';
 import { Sheet, Stars, Toggle, TokenInput, toast } from './common';
-import { GameFinder, SetlistFinder, VenuePicker, type GamePick } from './Finders';
+import { GameFinder, RaceFinder, SetlistFinder, VenuePicker, type GamePick, type RacePick } from './Finders';
 import { Icon } from './icons';
 
 type VenueDraft = (Omit<Venue, 'id'> & { id?: string }) | undefined;
@@ -35,7 +36,7 @@ export function EventForm({ existing, defaultKind, onClose, onSaved }: { existin
   const settingsCcy = useStore((s) => s.settings.currency);
   const [e, setE] = useState<EventInput>(() => existing ? structuredClone(existing) : blank(defaultKind));
   const [venue, setVenue] = useState<VenueDraft>(() => venues.find((v) => v.id === existing?.venueId));
-  const [sheet, setSheet] = useState<null | 'venue' | 'setlist' | 'game'>(null);
+  const [sheet, setSheet] = useState<null | 'venue' | 'setlist' | 'game' | 'race'>(null);
   const [setlistText, setSetlistText] = useState(() => (existing?.setlist?.source === 'manual' ? setlistToText(existing.setlist) : ''));
   const [price, setPrice] = useState(existing?.ticket.price !== undefined ? String(existing.ticket.price) : '');
   const [manualScore, setManualScore] = useState({ away: existing?.boxScore?.source === 'manual' ? existing.boxScore.away.score ?? '' : '', home: existing?.boxScore?.source === 'manual' ? existing.boxScore.home.score ?? '' : '' });
@@ -43,6 +44,7 @@ export function EventForm({ existing, defaultKind, onClose, onSaved }: { existin
 
   const set = <K extends keyof EventInput>(k: K, v: EventInput[K]) => setE((x) => ({ ...x, [k]: v }));
   const sports = e.kind === 'sports';
+  const racing = sports && isRacing(e.league);
   const music = e.kind === 'concert' || e.kind === 'festival';
   const headliners = e.performers.filter((p) => p.role === 'headliner').map((p) => p.name);
   const support = e.performers.filter((p) => p.role !== 'headliner').map((p) => p.name);
@@ -76,10 +78,21 @@ export function EventForm({ existing, defaultKind, onClose, onSaved }: { existin
     toast(`${p.box.away.abbr ?? p.box.away.name} ${p.box.away.score ?? ''}–${p.box.home.score ?? ''} ${p.box.home.abbr ?? p.box.home.name}: box score added`);
   };
 
+  const fromRace = (p: RacePick) => {
+    setE((x) => ({
+      ...x, league: F1_LEAGUE, title: p.raw.raceName, race: p.result ?? x.race,
+      // Keep the day you went if it's that weekend; otherwise race day.
+      date: x.date >= addDays(weekendStart(p.raw), -1) && x.date <= addDays(p.raw.date, 1) ? x.date : p.raw.date,
+    }));
+    if (p.venue && (!venue || venue.name.toLowerCase() !== p.venue.name.toLowerCase())) setVenue(p.venue);
+    setSheet(null);
+    toast(p.result ? `${p.raw.raceName}: results added` : `${p.raw.raceName} added; results come after the race`);
+  };
+
   const save = () => {
     setError('');
     if (!e.date) { setError('Add a date.'); return; }
-    if (sports ? !(e.title || (e.homeTeam && e.awayTeam)) : !(e.title || e.performers.length)) {
+    if (sports ? !(e.title || (e.homeTeam && e.awayTeam) || racing) : !(e.title || e.performers.length)) {
       setError(sports ? 'Add the two teams, or a name for the event.' : 'Add a performer or a name for the event.'); return;
     }
     const st = useStore.getState();
@@ -91,6 +104,8 @@ export function EventForm({ existing, defaultKind, onClose, onSaved }: { existin
       else if (out.setlist?.source === 'manual') delete out.setlist;
     }
     if (!sports) { delete out.boxScore; delete out.league; delete out.homeTeam; delete out.awayTeam; delete out.rootingFor; }
+    if (!racing) { delete out.race; delete out.favourite; }
+    if (racing) { delete out.homeTeam; delete out.awayTeam; delete out.rootingFor; if (!out.title) out.title = out.race?.name ?? 'Formula 1'; if (!out.favourite?.trim()) delete out.favourite; }
     if (sports && out.boxScore?.source !== 'espn') {
       if (manualScore.home !== '' || manualScore.away !== '') {
         const box: BoxScore = {
@@ -131,7 +146,12 @@ export function EventForm({ existing, defaultKind, onClose, onSaved }: { existin
             <Icon.music /><div><b>{fetchedSetlist ? 'Change setlist.fm show' : 'Find the show on setlist.fm'}</b><span>Fills in the artist, date, venue, tour and setlist</span></div>
           </button>
         )}
-        {sports && (
+        {racing && (
+          <button type="button" className="finder-btn" onClick={() => setSheet('race')}>
+            <Icon.trophy /><div><b>{e.race ? 'Change Grand Prix' : 'Find the Grand Prix'}</b><span>Fills in the race, circuit and results</span></div>
+          </button>
+        )}
+        {sports && !racing && (
           <button type="button" className="finder-btn" onClick={() => setSheet('game')}>
             <Icon.trophy /><div><b>{espnBox ? 'Change game' : 'Find the game on ESPN'}</b><span>Fills in the teams, venue and box score</span></div>
           </button>
@@ -143,9 +163,23 @@ export function EventForm({ existing, defaultKind, onClose, onSaved }: { existin
               <select className="input" value={e.league ?? ''} onChange={(x) => set('league', x.target.value || undefined)}>
                 <option value="">Other / not listed</option>
                 {LEAGUES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
-                {e.league && !leagueById(e.league) && <option value={e.league}>{e.league}</option>}
+                {SERIES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+                {e.league && !leagueById(e.league) && !isRacing(e.league) && <option value={e.league}>{e.league}</option>}
               </select>
             </label>
+            {racing && (
+              <>
+                <label className="field"><span className="lbl">Grand Prix</span><input className="input" value={e.title} onChange={(x) => set('title', x.target.value)} placeholder="e.g. British Grand Prix" /></label>
+                <label className="field"><span className="lbl">Cheering for (driver or team)</span><input className="input" value={e.favourite ?? ''} onChange={(x) => set('favourite', x.target.value || undefined)} placeholder="e.g. Hamilton, Ferrari" /></label>
+                {e.race && (
+                  <div className="attached">
+                    <span>{e.race.name} {e.race.season}: {e.race.race.length ? `won by ${e.race.race[0].driver}` : 'results after the race'}</span>
+                    <button type="button" className="link" onClick={() => set('race', undefined)}>Remove</button>
+                  </div>
+                )}
+              </>
+            )}
+            {!racing && <>
             <div className="grid2">
               <label className="field"><span className="lbl">Away team</span><input className="input" value={e.awayTeam ?? ''} onChange={(x) => set('awayTeam', x.target.value)} /></label>
               <label className="field"><span className="lbl">Home team</span><input className="input" value={e.homeTeam ?? ''} onChange={(x) => set('homeTeam', x.target.value)} /></label>
@@ -170,6 +204,7 @@ export function EventForm({ existing, defaultKind, onClose, onSaved }: { existin
               </div>
             )}
             <label className="field"><span className="lbl">Event name (optional)</span><input className="input" value={e.title} onChange={(x) => set('title', x.target.value)} placeholder="e.g. Game 7, Grand Final, Opening Day" /></label>
+            </>}
           </>
         ) : (
           <>
@@ -266,6 +301,7 @@ export function EventForm({ existing, defaultKind, onClose, onSaved }: { existin
 
       {sheet === 'venue' && <VenuePicker initial={venue?.name} onClose={() => setSheet(null)} onPick={(v) => { setVenue(v); setSheet(null); }} />}
       {sheet === 'setlist' && <SetlistFinder artist={headliners[0]} date={e.date !== today() || existing ? e.date : undefined} onClose={() => setSheet(null)} onPick={fromSetlist} />}
+      {sheet === 'race' && <RaceFinder date={e.date} onClose={() => setSheet(null)} onPick={fromRace} />}
       {sheet === 'game' && <GameFinder league={e.league} date={e.date} onClose={() => setSheet(null)} onPick={(p) => fromGame(p)} />}
     </Sheet>
   );

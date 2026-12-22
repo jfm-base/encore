@@ -14,7 +14,8 @@ import { pins } from '../core/stats';
 
 /** Text a search can match: names, venue, city, songs, teams, companions, notes. */
 const haystack = (e: LiveEvent, v?: Venue) => [
-  eventTitle(e), e.title, e.tour, e.league, e.homeTeam, e.awayTeam, e.notes,
+  eventTitle(e), e.title, e.tour, e.league, e.homeTeam, e.awayTeam, e.notes, e.favourite,
+  ...(e.race ? [e.race.circuit, 'formula 1 f1', ...e.race.race.slice(0, 3).map((l) => l.driver)] : []),
   ...e.performers.map((p) => p.name), ...e.companions,
   v?.name, v?.city, v?.country,
   ...setlists(e).flatMap((sl) => sl.sets.flatMap((s) => s.songs.map((x) => x.name))),

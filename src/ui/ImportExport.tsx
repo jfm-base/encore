@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
 import { eventKey, mergeRow, readSheet, SheetError, templateCsv, type ImportResult } from '../core/csv';
 import { formatDate, today } from '../core/dates';
-import { leagueById } from '../core/espn';
+import { isRacing, leagueById, leagueLabel } from '../core/espn';
 import { guessCurrency, plural } from '../core/format';
 import { eventTitle } from '../core/stats';
 import { KIND_COLOR, type LiveEvent } from '../core/types';
 import { boxScoreCandidates, bulkBoxScores, bulkSetlists, locateVenues, setlistPlan, unlocatedVenues, type BulkSummary } from '../state/enrich';
+import { bulkRaces, raceCandidates } from '../state/f1';
 import { lookupJobState, relayReady } from '../state/lookup';
 import { useStore } from '../state/store';
 import { Seg, Sheet, shareOrDownload, toast } from './common';
@@ -133,7 +134,7 @@ export function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone: 
                   <span className="kind-dot" style={{ width: 9, height: 9, background: KIND_COLOR[r.event.kind] }} />
                   <div className="main">
                     <div className="title" style={{ fontSize: 15 }}>{eventTitle({ ...r.event, id: '', createdAt: '', updatedAt: '' })}</div>
-                    <div className="subtitle">{formatDate(r.event.date)}{r.venue ? ` · ${r.venue.name}${r.venue.city ? `, ${r.venue.city}` : ''}` : ''}{r.event.league ? ` · ${leagueById(r.event.league)?.label ?? r.event.league}` : ''}</div>
+                    <div className="subtitle">{formatDate(r.event.date)}{r.venue ? ` · ${r.venue.name}${r.venue.city ? `, ${r.venue.city}` : ''}` : ''}{r.event.league ? ` · ${leagueLabel(r.event.league)}` : ''}</div>
                   </div>
                 </div>
               ))}
@@ -206,7 +207,7 @@ export function EnrichSheet({ onClose }: { onClose: () => void }) {
   const events = useStore((s) => s.events);
   const venues = useStore((s) => s.venues);
   const [retry, setRetry] = useState(false);
-  const [busy, setBusy] = useState<null | 'setlists' | 'scores' | 'venues'>(null);
+  const [busy, setBusy] = useState<null | 'setlists' | 'scores' | 'venues' | 'races'>(null);
   const [status, setStatus] = useState('');
   const [result, setResult] = useState<Record<string, string>>({});
   // Recomputed when events/venues change (deps are there on purpose).
@@ -214,9 +215,11 @@ export function EnrichSheet({ onClose }: { onClose: () => void }) {
   const { openerSets } = plan;
   const nights = plan.nights;
   const games = useMemo(() => boxScoreCandidates(retry), [events, retry]); // eslint-disable-line react-hooks/exhaustive-deps
+  const gps = useMemo(() => raceCandidates(retry), [events, retry]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hasF1 = events.some((e) => e.league === 'f1');
   const places = useMemo(() => unlocatedVenues(), [venues]); // eslint-disable-line react-hooks/exhaustive-deps
-  const noLeague = events.filter((e) => e.kind === 'sports' && e.date <= today() && !e.boxScore && !leagueById(e.league)).length;
-  const skippedBefore = useMemo(() => events.filter((e) => e.checked?.setlist || e.checked?.boxScore || e.checked?.lineup || e.performers.some((p) => p.checked)).length, [events]);
+  const noLeague = events.filter((e) => e.kind === 'sports' && e.date <= today() && !e.boxScore && !leagueById(e.league) && !isRacing(e.league)).length;
+  const skippedBefore = useMemo(() => events.filter((e) => e.checked?.setlist || e.checked?.boxScore || e.checked?.lineup || e.checked?.race || e.performers.some((p) => p.checked)).length, [events]);
 
   const say = (k: string, s: BulkSummary, what: string) => setResult((r) => ({
     ...r,
@@ -230,13 +233,15 @@ export function EnrichSheet({ onClose }: { onClose: () => void }) {
     ].filter(Boolean).join(' '),
   }));
 
-  const run = async (k: 'setlists' | 'scores' | 'venues') => {
+  const run = async (k: 'setlists' | 'scores' | 'venues' | 'races') => {
     setBusy(k); setStatus('');
     try {
       if (k === 'setlists') {
         const state = await lookupJobState();
         if (state !== 'current') { setResult((r) => ({ ...r, setlists: state === 'outdated' ? 'Update the lookup job first (Settings → Setlists & box scores → Update it).' : 'Install the lookup job first (Settings → Setlists & box scores).' })); return; }
         say(k, await bulkSetlists(plan, setStatus), 'setlist');
+      } else if (k === 'races') {
+        say(k, await bulkRaces(gps, setStatus), 'race result');
       } else if (k === 'scores') {
         say(k, await bulkBoxScores(games, setStatus), 'box score');
       } else {
@@ -265,6 +270,15 @@ export function EnrichSheet({ onClose }: { onClose: () => void }) {
         <button className="btn block" disabled={!!busy || !nights || !relayReady()} onClick={() => run('setlists')}>{busy === 'setlists' ? 'Looking up…' : `Look up ${plural(nights, 'show')}`}</button>
         {result.setlists && <p className="hint enrich-result">{result.setlists}</p>}
       </div>
+
+      {hasF1 && (
+        <div className="card card-pad enrich">
+          <div className="enrich-head"><b>Formula 1 results</b><span className="num">{gps.length}</span></div>
+          <p className="hint">{gps.length ? 'Grand Prix events without results: matched to that weekend by date, with the race, sprint and qualifying, and the circuit on the map.' : 'Every past Grand Prix has its results.'}</p>
+          <button className="btn block" disabled={!!busy || !gps.length} onClick={() => run('races')}>{busy === 'races' ? 'Looking up…' : `Find ${plural(gps.length, 'race result')}`}</button>
+          {result.races && <p className="hint enrich-result">{result.races}</p>}
+        </div>
+      )}
 
       <div className="card card-pad enrich">
         <div className="enrich-head"><b>Box scores</b><span className="num">{games.length}</span></div>

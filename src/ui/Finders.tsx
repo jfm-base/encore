@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { formatDate, formatTime, today } from '../core/dates';
 import { LEAGUES, leagueById, type Game } from '../core/espn';
+import { circuitVenue, raceOn, weekendStart, type RawRace } from '../core/f1';
+import { f1Season, f1Weekend } from '../state/f1';
 import { flag } from '../core/format';
 import { searchPlaces, type Place } from '../core/geocode';
 import type { SetlistHit } from '../core/setlist';
-import type { BoxScore, ISODate, Venue } from '../core/types';
+import type { BoxScore, ISODate, RaceResult, Venue } from '../core/types';
 import { findGames, findSetlists, getBoxScore, relayReady } from '../state/lookup';
 import { useStore } from '../state/store';
 import { Sheet } from './common';
@@ -137,6 +139,57 @@ export function GameFinder({ league: l0, date: d0, onPick, onClose }: {
           ))}
         </div>
       )}
+    </Sheet>
+  );
+}
+
+/* ---------------- Formula 1 ---------------- */
+
+export interface RacePick { raw: RawRace; result?: RaceResult; venue?: Omit<Venue, 'id'> }
+
+/** Pick a Grand Prix from a season (the one on your date is listed first), and get its results. */
+export function RaceFinder({ date: d0, onPick, onClose }: { date?: ISODate; onPick: (p: RacePick) => void; onClose: () => void }) {
+  const [year, setYear] = useState((d0 ?? today()).slice(0, 4));
+  const [list, setList] = useState<RawRace[] | null>(null);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let live = true;
+    setError(''); setList(null); setBusy('Loading the calendar…');
+    f1Season(year).then((l) => { if (live) setList(l); }, (e) => { if (live) setError((e as Error).message); }).finally(() => { if (live) setBusy(''); });
+    return () => { live = false; };
+  }, [year]);
+  const mine = list && d0 && d0.startsWith(year) ? raceOn(list, d0) : undefined;
+  const ordered = list ? [...(mine ? [mine] : []), ...list.filter((r) => r !== mine)] : [];
+  const pick = async (r: RawRace) => {
+    setBusy(`Getting the ${r.raceName} results…`); setError('');
+    try { onPick({ raw: r, result: await f1Weekend(r), venue: circuitVenue(r) }); }
+    catch (e) { setError((e as Error).message); }
+    finally { setBusy(''); }
+  };
+  const years = Array.from({ length: new Date().getFullYear() - 1949 }, (_, i) => String(new Date().getFullYear() - i));
+  return (
+    <Sheet title="Find the Grand Prix" onClose={onClose}>
+      <label className="field"><span className="lbl">Season</span>
+        <select className="input" value={year} onChange={(e) => setYear(e.target.value)}>{years.map((y) => <option key={y}>{y}</option>)}</select>
+      </label>
+      {busy && <p className="hint">{busy}</p>}
+      {error && <p className="hint err">{error}</p>}
+      {list && list.length === 0 && <p className="muted" style={{ textAlign: 'center' }}>No calendar for {year} yet.</p>}
+      {ordered.length > 0 && (
+        <div className="card" style={{ marginTop: 8 }}>
+          {ordered.map((r, i) => (
+            <button key={r.round} className="row" style={{ borderTop: i ? undefined : 0 }} onClick={() => pick(r)} disabled={!!busy}>
+              <div className="main">
+                <div className="title">{r.raceName}{r === mine ? <span className="tag-mine"> Your date</span> : null}</div>
+                <div className="subtitle">Round {r.round} · {r.Circuit?.circuitName}{r.Circuit?.Location?.locality ? `, ${r.Circuit.Location.locality}` : ''}</div>
+              </div>
+              <div className="end"><div className="s">{formatDate(weekendStart(r), false)} – {formatDate(r.date, false)}</div></div>
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="hint" style={{ marginTop: 10 }}>Results from Jolpica (the Ergast F1 database): race, sprint and qualifying. A race shows its results a few hours after it ends.</p>
     </Sheet>
   );
 }
