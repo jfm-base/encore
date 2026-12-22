@@ -49,6 +49,11 @@ Pick **Sports**, then **Formula 1** as the league. The form swaps the two teams 
 
 Results come from [Jolpica](https://github.com/jolpica/jolpica-f1), the free successor to the Ergast F1 API, fetched straight from the phone (no key or lookup job). Any date during the weekend works, practice days included. In a spreadsheet import, use `League` = `F1` (or `Formula 1`) and put the Grand Prix in `Event`. **Fill in details → Formula 1 results** then finds the results for every past race at once.
 
+### Folding
+
+Tap a section header, or the title of a card, to fold it away; tap again to open it. What's folded
+is remembered on each device.
+
 ### Artists, people, venues
 
 Tap an artist's name (on an event, in Passport, or in **All artists**) for every night you saw them, openers included. The page shows the songs you've heard most, with first and last time, and who you went with. **Compared with their recent shows** fetches their last ~60 setlists through the lookup job. It lists the rare songs you heard (in at most 1 in 8 recent shows) and the regulars you've never heard live (in at least 1 in 3). People under "Went with" have pages too. Venue pages show your visits and rating, with where you sat each time. "Teams you cheered for" shows each team's record when you were there.
@@ -92,10 +97,16 @@ Each sync downloads the latest backup, merges it with the device's data and uplo
 if the backup is missing anything. It runs on launch, when you return to the app, every five
 minutes while it's open, ~20 seconds after a change and when the app goes to the background.
 
-- Events and venues merge one by one; when both devices changed the same one, the newer edit wins.
+- Events and venues merge one by one. When both devices changed the same event, each keeps its
+  own changes field by field (a seat changed on the phone and a setlist added on the computer both
+  survive); a field both changed goes to the newer edit.
+- Offline (a flight) is fine: changes stay on the device, Settings shows how many are waiting, and
+  they sync as soon as the connection is back. An upload only replaces the backup if no other device
+  wrote it in the meantime; otherwise the app merges again first.
 - Deleted events are remembered, so a delete reaches the other device (unless it was edited there later).
 - The same venue added on both devices becomes one.
-- Restoring or importing a backup replaces the data on every device, not just this one.
+- Restoring or importing a backup replaces the data on every device, not just this one, except
+  changes another device hadn't synced yet, which it keeps.
 - Settings that travel (currency, home, …) follow the device that changed them last; the theme,
   token and passphrase stay on each device. An encrypted backup needs the passphrase on each device.
 - **Erase all events** pauses sync on that device, so the data doesn't come straight back.
