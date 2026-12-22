@@ -465,10 +465,10 @@ button:disabled { cursor: default; }
 
 /* Upcoming */
 .upcoming-card { padding: 16px 0 14px; }
-.countdown { display: flex; align-items: baseline; gap: 8px; padding: 0 18px 10px; }
+.ev-count { display: flex; align-items: baseline; gap: 8px; padding: 0 18px 10px; }
 .cd-n { font-size: 44px; font-weight: 800; line-height: 1; color: var(--k, var(--accent)); letter-spacing: -.02em; }
 .cd-l { font-size: 18px; font-weight: 700; }
-.countdown .cd-l:first-child { font-size: 26px; color: var(--k, var(--accent)); }
+.ev-count .cd-l:first-child { font-size: 26px; color: var(--k, var(--accent)); }
 .run { margin: 0 18px 12px; border-left: 2px solid var(--k, var(--accent)); padding-left: 12px; display: grid; gap: 6px; }
 .run-row { display: flex; gap: 12px; font-size: 15px; }
 .run-row .num { min-width: 70px; color: var(--text-2); font-weight: 600; }
@@ -479,3 +479,27 @@ button:disabled { cursor: default; }
 .set-time-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--hair); }
 .set-time-row:first-child { border-top: 0; }
 .set-time-row .input { width: 130px; flex: none; }
+
+/* Year in review */
+.review-link { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px; margin-bottom: 12px; border-radius: 18px; text-decoration: none; color: inherit;
+  background: linear-gradient(120deg, color-mix(in srgb, #ff4f8b 18%, var(--card)), color-mix(in srgb, #b46cff 18%, var(--card))); font-size: 15px; }
+.review-link .ic-chev { flex: none; }
+.rv-hero { padding: 22px; border-radius: 24px; margin-bottom: 14px; color: #f5e9d7;
+  background: radial-gradient(120% 80% at 50% -20%, rgba(255,214,150,.35), transparent 60%), linear-gradient(160deg, #1a1022, #0b0a10); }
+.rv-hero .kind-legend { color: #f5e9d7; }
+.rv-year { font-weight: 700; opacity: .75; }
+.rv-big { font-size: 92px; font-weight: 800; line-height: 1; letter-spacing: -.03em; margin-top: 6px; }
+.rv-cap { font-size: 17px; opacity: .8; margin-bottom: 14px; }
+.rv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.rv-card { background: var(--card); border-radius: 18px; padding: 14px 16px; text-decoration: none; color: inherit; border-top: 4px solid var(--c); min-width: 0; }
+.rv-card .k { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-2); }
+.rv-card .v { font-size: 20px; font-weight: 800; margin: 4px 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-card .s { font-size: 13px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review .btn.primary { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
+.review .btn.primary svg { width: 18px; height: 18px; }
+a.chip { text-decoration: none; color: inherit; }
+
+.rv-hero .kind-legend, .rv-hero .kind-legend b { color: #f5e9d7; }
+.rv-card .v { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.15; }
+.artist-screen .card-pad > .card-title { margin-bottom: 6px; }
+.ev-artists .chip { background: var(--card); color: var(--text); padding: 6px 12px; font-size: 14px; }

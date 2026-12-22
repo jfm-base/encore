@@ -34,6 +34,11 @@ export function PassportScreen() {
         </div>
       )}
 
+      {(year !== 'all' || allYears.length > 0) && (
+        <a className="review-link" href={`#/review/${year === 'all' ? allYears[0] : year}`}>
+          <span><b>Your {year === 'all' ? allYears[0] : year} in review</b><span className="muted"> · shows, artists, travel, a card to share</span></span><Icon.chev />
+        </a>
+      )}
       <div className="passport-hero">
         <div className="big num">{int(s.total)}</div>
         <div className="muted">{year === 'all' ? 'events attended' : `events in ${year}`}{s.upcoming && year === 'all' ? ` · ${s.upcoming} upcoming` : ''}</div>

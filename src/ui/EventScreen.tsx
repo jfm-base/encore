@@ -228,7 +228,7 @@ function UpcomingCard({ e }: { e: LiveEvent }) {
   return (
     <div className="card upcoming-card">
       {c && (
-        <div className="countdown">
+        <div className="ev-count">
           {c.n !== undefined && <span className="cd-n num">{c.n}</span>}
           <span className="cd-l">{c.label}</span>
         </div>
@@ -240,7 +240,7 @@ function UpcomingCard({ e }: { e: LiveEvent }) {
       )}
       {!run.length && <p className="hint" style={{ margin: '0 18px 12px' }}>Add doors and set times in Edit when they're announced.</p>}
       <div className="up-actions">
-        <button className="btn" onClick={addToCalendar}><Icon.calendar /> Add to Calendar</button>
+        <button className="btn" onClick={addToCalendar}><Icon.calendar /> Calendar</button>
         {venue && <a className="btn" href={directionsUrl(venue)} target="_blank" rel="noreferrer"><Icon.directions /> Directions</a>}
       </div>
     </div>
