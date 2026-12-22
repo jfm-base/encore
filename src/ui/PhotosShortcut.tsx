@@ -10,7 +10,7 @@ export function photosShortcutReady(set?: boolean): boolean {
 
 /**
  * How to make the Shortcut. Encore sends it the event's window as a small
- * dictionary: {"start": "2024-06-06 16:00:00", "end": "2024-06-07 03:00:00", "title": …}.
+ * dictionary: {"start": "June 6, 2024 at 4:00 PM", "end": "June 7, 2024 at 3:00 AM", "title": …}.
  */
 export function PhotosShortcutSteps() {
   return (
@@ -25,9 +25,10 @@ export function PhotosShortcutSteps() {
         <li>Add <b>Get Dictionary Value</b>: Get <b>Value</b> for <code>start</code> in <b>Dictionary</b>. Tap its result bubble later and <b>Rename</b> it to <b>Start</b> if you like.</li>
         <li>Add <b>Get Dictionary Value</b> again, for <code>end</code>. Shortcuts links it to the previous step ("in Dictionary Value"): tap that and pick <b>Dictionary</b>.</li>
         <li>Add <b>Find Photos</b>. If it says <b>Filter Dictionary Value</b>, tap Dictionary Value and choose <b>Clear</b>, so it reads <b>Find All Photos where</b>.</li>
-        <li>Tap <b>Add Filter</b>: <b>Date Taken</b> · <b>is after</b>. Tap the date, tap <b>Select Variable</b>, then tap the result of the <code>start</code> step. Add a second filter, <b>Date Taken</b> · <b>is before</b>, with the result of the <code>end</code> step. They must show those names, not a date like 11/16/26.</li>
+        <li>Tap <b>Add Filter</b>: <b>Date Taken</b> · <b>is after</b>. Tap the date, tap <b>Select Variable</b>, then tap the result of the <code>start</code> step. Add a second filter, <b>Date Taken</b> · <b>is before</b>, with the result of the <code>end</code> step. They must show those names, not a date like 11/16/26. If tapping a name there offers a <b>Type</b>, pick <b>Date</b>.</li>
         <li>Sort by <b>Date Taken</b>, <b>Oldest First</b>, Limit off. Add <b>Quick Look</b> (Show Photos in Quick Look). Tap <b>Done</b>.</li>
       </ol>
+      <p className="hint">Nothing found? Run it from an event in Encore (the ▶ button in Shortcuts sends no times). To see what arrives, add <b>Show Result</b> with the start value after step 5 and run it from Encore once.</p>
       <p className="hint">Finished, it reads: Receive Text → Get dictionary from Shortcut Input → Get Value for start → Get Value for end in Dictionary → Find All Photos where Date Taken is after Start and before End → Show Photos in Quick Look.</p>
       <p className="hint">The first time, iPhone asks to let Encore open Shortcuts and the Shortcut see your photos: allow both. In the photo viewer, use the share button to save or send one.</p>
     </div>

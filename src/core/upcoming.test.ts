@@ -60,6 +60,6 @@ describe('photos from that night', () => {
   it('runs the Shortcut by name with the window', () => {
     const u = photosShortcutUrl({ ...base, id: 'x', kind: 'concert', title: '', time: '19:00', performers: [{ name: 'Deftones', role: 'headliner' }], seat: {}, ticket: {}, companions: [], createdAt: '', updatedAt: '' } as LiveEvent);
     expect(u.startsWith('shortcuts://run-shortcut?name=Encore%20Photos&input=text&text=')).toBe(true);
-    expect(JSON.parse(decodeURIComponent(u.split('text=')[1]))).toEqual({ start: '2024-06-06 16:00:00', end: '2024-06-07 03:00:00', title: 'Deftones' });
+    expect(JSON.parse(decodeURIComponent(u.split('text=')[1]))).toEqual({ start: 'June 6, 2024 at 4:00 PM', end: 'June 7, 2024 at 3:00 AM', title: 'Deftones' });
   });
 });

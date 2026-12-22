@@ -117,6 +117,15 @@ export function photoWindow(e: Pick<LiveEvent, 'date' | 'endDate' | 'time' | 'do
 /** Runs the Photos Shortcut with the event's window (and its name, for the Shortcut to show). */
 export function photosShortcutUrl(e: LiveEvent): string {
   const w = photoWindow(e);
-  const text = JSON.stringify({ start: w.start.replace('T', ' '), end: w.end.replace('T', ' '), title: eventTitle(e) });
+  const text = JSON.stringify({ start: spoken(w.start), end: spoken(w.end), title: eventTitle(e) });
   return `shortcuts://run-shortcut?name=${encodeURIComponent(PHOTOS_SHORTCUT)}&input=text&text=${encodeURIComponent(text)}`;
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** "2024-06-06T16:00:00" → "June 6, 2024 at 4:00 PM": the form Shortcuts reliably reads as a date. */
+export function spoken(local: string): string {
+  const [d, t] = local.split('T');
+  const [y, mo, da] = d.split('-').map(Number);
+  const [h, mi] = t.split(':').map(Number);
+  return `${MONTHS[mo - 1]} ${da}, ${y} at ${h % 12 || 12}:${String(mi).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
