@@ -129,7 +129,7 @@ function frame(map: maplibregl.Map, pins: Pin[]) {
     const cam = map.cameraForBounds(b, { padding: 50, maxZoom: 7 });
     if (cam) { map.jumpTo(cam); return; }
   }
-  const latest = [...pins].sort((a, b) => b.events[0].date.localeCompare(a.events[0].date))[0];
+  const latest = [...pins].sort((a, b) => (b.events[0]?.date ?? '').localeCompare(a.events[0]?.date ?? ''))[0];
   map.jumpTo({ center: [latest.lng, Math.max(-50, Math.min(50, latest.lat - 10))], zoom: 1.15 });
 }
 

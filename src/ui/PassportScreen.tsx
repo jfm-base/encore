@@ -7,6 +7,7 @@ import { useFx, useFxStore } from '../state/fx';
 import { useStore } from '../state/store';
 import { Empty } from './common';
 import { Icon } from './icons';
+import { ChecklistsCard } from './Checklists';
 import { artistHref } from '../core/artist';
 
 export function PassportScreen() {
@@ -98,6 +99,7 @@ export function PassportScreen() {
           ))}
         </div>
       )}
+      {year === 'all' && <ChecklistsCard />}
       <Ranked title="Went with" items={s.topCompanions} href={(c) => `#/events?q=${encodeURIComponent(c.label)}`} />
 
       {s.first && (
