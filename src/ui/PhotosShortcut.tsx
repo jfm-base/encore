@@ -20,13 +20,15 @@ export function PhotosShortcutSteps() {
       </p>
       <ol className="hint steps">
         <li>Open the <b>Shortcuts</b> app, tap <b>+</b>, then tap the name at the top and call it <b>{PHOTOS_SHORTCUT}</b> (exactly).</li>
-        <li>Add the action <b>Get Dictionary from Input</b>. If it says "from Input", tap Input and pick <b>Shortcut Input</b>.</li>
-        <li>Add <b>Get Dictionary Value</b>: Get <b>Value</b> for key <code>start</code> in <b>Dictionary</b>.</li>
-        <li>Add <b>Get Dictionary Value</b> again, for key <code>end</code>.</li>
-        <li>Add <b>Find Photos</b> and tap <b>Add Filter</b>. Make it <b>Date Taken</b> · <b>is after</b>, tap the date, choose <b>Select Variable</b> and tap the first <b>Dictionary Value</b>.</li>
-        <li>Add a second filter: <b>Date Taken</b> · <b>is before</b> → the second <b>Dictionary Value</b>. Set <b>Sort by</b> to Date Taken, <b>Oldest First</b>. Turn <b>Limit</b> off.</li>
-        <li>Add <b>Quick Look</b> (it shows the Photos). Tap <b>Done</b>.</li>
+        <li>Tap <b>(i)</b> at the bottom, turn on <b>Show in Share Sheet</b> if that's the only way to get a Receive step, then in the <b>Receive … from</b> step at the top tap the types and keep only <b>Text</b>. ("from Nowhere" is fine.)</li>
+        <li>Add <b>Get Dictionary from Input</b>. It should read "Get dictionary from <b>Shortcut Input</b>"; if not, tap the blue word and pick Shortcut Input.</li>
+        <li>Add <b>Get Dictionary Value</b>: Get <b>Value</b> for <code>start</code> in <b>Dictionary</b>. Tap its result bubble later and <b>Rename</b> it to <b>Start</b> if you like.</li>
+        <li>Add <b>Get Dictionary Value</b> again, for <code>end</code>. Shortcuts links it to the previous step ("in Dictionary Value"): tap that and pick <b>Dictionary</b>.</li>
+        <li>Add <b>Find Photos</b>. If it says <b>Filter Dictionary Value</b>, tap Dictionary Value and choose <b>Clear</b>, so it reads <b>Find All Photos where</b>.</li>
+        <li>Tap <b>Add Filter</b>: <b>Date Taken</b> · <b>is after</b>. Tap the date, tap <b>Select Variable</b>, then tap the result of the <code>start</code> step. Add a second filter, <b>Date Taken</b> · <b>is before</b>, with the result of the <code>end</code> step. They must show those names, not a date like 11/16/26.</li>
+        <li>Sort by <b>Date Taken</b>, <b>Oldest First</b>, Limit off. Add <b>Quick Look</b> (Show Photos in Quick Look). Tap <b>Done</b>.</li>
       </ol>
+      <p className="hint">Finished, it reads: Receive Text → Get dictionary from Shortcut Input → Get Value for start → Get Value for end in Dictionary → Find All Photos where Date Taken is after Start and before End → Show Photos in Quick Look.</p>
       <p className="hint">The first time, iPhone asks to let Encore open Shortcuts and the Shortcut see your photos: allow both. In the photo viewer, use the share button to save or send one.</p>
     </div>
   );
