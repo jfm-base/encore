@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { del, get, set } from 'idb-keyval';
+import { fixCountry } from '../core/country';
 import { deviceSettings, festivalSets, fromBackup, migrate, SCHEMA_VERSION } from '../core/io';
 import { isSampleId, sampleData } from '../core/sample';
 import { emptyData, type AppData, type LiveEvent, type Settings, type Venue } from '../core/types';
@@ -111,7 +112,7 @@ export const useStore = create<Store>()(
               }
             } else {
               venueId = uid();
-              venues.push({ ...venue, id: venueId });
+              venues.push(fixCountry({ ...venue, id: venueId }));
             }
           }
           const id = event.id ?? uid();
@@ -143,16 +144,16 @@ export const useStore = create<Store>()(
           if (v.lat !== undefined && v.lng !== undefined && (existing.lat === undefined || (existing.approx && !v.approx))) {
             patch.lat = v.lat; patch.lng = v.lng; patch.approx = v.approx;
           }
-          if (Object.keys(patch).length) setState({ venues: s.venues.map((x) => (x.id === existing.id ? { ...x, ...patch } : x)) });
+          if (Object.keys(patch).length) setState({ venues: s.venues.map((x) => (x.id === existing.id ? fixCountry({ ...x, ...patch }) : x)) });
           return existing.id;
         }
         const id = uid();
-        setState({ venues: [...s.venues, { ...v, id }] });
+        setState({ venues: [...s.venues, fixCountry({ ...v, id })] });
         return id;
       },
 
       updateVenue(id, patch) {
-        setState((s) => ({ venues: s.venues.map((v) => (v.id === id ? { ...v, ...patch } : v)) }));
+        setState((s) => ({ venues: s.venues.map((v) => (v.id === id ? fixCountry({ ...v, ...patch }) : v)) }));
       },
 
       mergeVenue(from, into) {
@@ -193,7 +194,12 @@ export const useStore = create<Store>()(
       storage: createJSONStorage(() => idbStorage),
       partialize: (s) => ({ events: s.events, venues: s.venues, settings: s.settings }),
       migrate: (persisted, version) => migrate(version, persisted),
-      onRehydrateStorage: () => () => useStore.setState({ hydrated: true }),
+      onRehydrateStorage: () => () => {
+        // Tidy countries saved as bare codes ("DE") or without a code, so flags and counts work.
+        const vs = useStore.getState().venues;
+        const fixed = vs.map((v) => fixCountry(v));
+        useStore.setState(fixed.some((v, i) => v !== vs[i]) ? { venues: fixed, hydrated: true } : { hydrated: true });
+      },
     },
   ),
 );

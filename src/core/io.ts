@@ -1,3 +1,4 @@
+import { fixCountry } from './country';
 import { emptyData, type AppData, type LiveEvent, type Settings } from './types';
 
 /** Settings that belong to this device (secrets, sync state) and never travel in a backup. */
@@ -58,6 +59,8 @@ const festivalSets = (e: LiveEvent): LiveEvent => {
 export const migrate = (from: number, data: any): AppData => {
   const d = { ...data } as AppData;
   if (from < 2 && Array.isArray(d.events)) d.events = d.events.map(festivalSets);
+  // Any version: countries as bare codes or without one get both (idempotent).
+  if (Array.isArray(d.venues)) d.venues = d.venues.map((v) => fixCountry(v));
   return d;
 };
 export { festivalSets };

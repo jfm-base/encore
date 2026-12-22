@@ -20,10 +20,12 @@ export function f1Checklist(): Promise<Checklist | null> {
       name: r.Circuit!.circuitName ?? r.raceName, teams: [r.raceName], city: r.Circuit!.Location!.locality ?? '',
       lat: Number(r.Circuit!.Location!.lat), lng: Number(r.Circuit!.Location!.long),
     }));
-    return { id: 'f1', title: 'F1 circuits', short: 'F1', note: `The ${list[0].season} calendar.`, grounds };
+    return { id: 'f1', title: 'F1 circuits', short: 'F1', sport: 'racing' as const, note: `The ${list[0].season} calendar.`, grounds };
   }).catch(() => { f1List = null; return null; });
   return f1List;
 }
+
+const SPORT_WORD: Record<Checklist['sport'], string> = { baseball: 'a baseball game', football: 'an American football game', basketball: 'a basketball game', hockey: 'a hockey game', soccer: 'a football match', racing: 'a race' };
 
 const nearFor = (id: string) => (id === 'f1' ? 3 : undefined);
 
@@ -39,7 +41,7 @@ export function ChecklistsCard() {
   const venues = useStore((s) => s.venues);
   const lists = useChecklists();
   const now = today();
-  const rows = useMemo(() => lists.map((l) => ({ l, done: tick(l.grounds, events, venues, now, nearFor(l.id)).filter((t) => t.visits.length).length })), [lists, events, venues, now]);
+  const rows = useMemo(() => lists.map((l) => ({ l, done: tick(l.grounds, events, venues, now, l.sport, nearFor(l.id)).filter((t) => t.visits.length).length })), [lists, events, venues, now]);
   return (
     <div className="card">
       <div className="card-head"><h2 className="card-title">Checklists</h2></div>
@@ -63,7 +65,7 @@ export function ChecklistScreen({ id }: { id: string }) {
   const lists = useChecklists();
   const l = lists.find((x) => x.id === id);
   const now = today();
-  const ticks = useMemo(() => (l ? tick(l.grounds, events, venues, now, nearFor(l.id)) : []), [l, events, venues, now]);
+  const ticks = useMemo(() => (l ? tick(l.grounds, events, venues, now, l.sport, nearFor(l.id)) : []), [l, events, venues, now]);
   const [show, setShow] = useState<'all' | 'done' | 'todo'>('all');
   const mapPins = useMemo((): Pin[] => ticks.map((t, i): Pin => ({
     venue: { id: t.venueId ?? `todo-${i}`, name: t.ground.name, city: t.ground.city, lat: t.ground.lat, lng: t.ground.lng },
@@ -89,7 +91,7 @@ export function ChecklistScreen({ id }: { id: string }) {
       <div className="card">
         {shown.map((t, i) => <GroundRow key={t.ground.name + t.ground.teams[0]} t={t} first={i === 0} />)}
       </div>
-      <p className="hint" style={{ textAlign: 'center' }}>A ground counts once you've been to any event there. Matched by name (old names too) or by where your venue is on the map.</p>
+      <p className="hint" style={{ textAlign: 'center' }}>A ground counts once you've seen {SPORT_WORD[l.sport]} there (a concert doesn't count). Matched by name (old names too) or by where your venue is on the map.</p>
     </>
   );
 }

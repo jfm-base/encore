@@ -1,10 +1,27 @@
+import { isRacing, leagueById } from './espn';
 import { km } from './geocode';
 import { nameScore } from './match';
 import type { ISODate, LiveEvent, Venue } from './types';
 
 /** One ground on a checklist: who plays there, and where it is. */
 export interface Ground { name: string; teams: string[]; city: string; lat: number; lng: number; aka?: string[] }
-export interface Checklist { id: string; title: string; short: string; note?: string; grounds: Ground[] }
+/** The sport a list is for: only seeing it played there ticks a ground. */
+export type ListSport = 'baseball' | 'football' | 'basketball' | 'hockey' | 'soccer' | 'racing';
+export interface Checklist { id: string; title: string; short: string; note?: string; sport: ListSport; grounds: Ground[] }
+
+/** The sport of an event, when its league says (undefined for a sports event with no known league). */
+export const sportOf = (e: LiveEvent): string | undefined => (isRacing(e.league) ? 'racing' : leagueById(e.league)?.sport);
+
+/**
+ * Counts toward a list: a sports event of that sport. A sports event with no
+ * league set counts too (it was most likely the home sport); concerts and other
+ * kinds never do.
+ */
+export const countsFor = (e: LiveEvent, sport: ListSport) => {
+  if (e.kind !== 'sports') return false;
+  const s = sportOf(e);
+  return s === undefined || s === sport;
+};
 
 const g = (name: string, teams: string | string[], city: string, lat: number, lng: number, aka?: string[]): Ground =>
   ({ name, teams: Array.isArray(teams) ? teams : [teams], city, lat, lng, ...(aka ? { aka } : {}) });
@@ -167,11 +184,11 @@ export const EPL: Ground[] = [
 ];
 
 export const CHECKLISTS: Checklist[] = [
-  { id: 'mlb', title: 'MLB ballparks', short: 'MLB', grounds: MLB },
-  { id: 'nfl', title: 'NFL stadiums', short: 'NFL', grounds: NFL },
-  { id: 'nba', title: 'NBA arenas', short: 'NBA', grounds: NBA },
-  { id: 'nhl', title: 'NHL arenas', short: 'NHL', grounds: NHL },
-  { id: 'epl', title: 'Premier League grounds', short: 'Premier League', note: 'The 2025–26 clubs.', grounds: EPL },
+  { id: 'mlb', title: 'MLB ballparks', short: 'MLB', sport: 'baseball', grounds: MLB },
+  { id: 'nfl', title: 'NFL stadiums', short: 'NFL', sport: 'football', grounds: NFL },
+  { id: 'nba', title: 'NBA arenas', short: 'NBA', sport: 'basketball', grounds: NBA },
+  { id: 'nhl', title: 'NHL arenas', short: 'NHL', sport: 'hockey', grounds: NHL },
+  { id: 'epl', title: 'Premier League grounds', short: 'Premier League', sport: 'soccer', note: 'The 2025–26 clubs.', grounds: EPL },
 ];
 
 /** How near (km) a placed venue must be to count as the ground; circuits are big. */
@@ -185,9 +202,9 @@ export function isGround(v: Venue, gr: Ground, nearKm = NEAR_KM): boolean {
 
 export interface Tick { ground: Ground; visits: LiveEvent[]; first?: ISODate; venueId?: string }
 
-/** Which grounds you've been to (any past event there counts), first visit first. */
-export function tick(list: Ground[], events: LiveEvent[], venues: Venue[], now: ISODate, nearKm = NEAR_KM): Tick[] {
-  const past = events.filter((e) => e.date <= now && e.venueId);
+/** Which grounds you've seen the list's sport at, first visit first. */
+export function tick(list: Ground[], events: LiveEvent[], venues: Venue[], now: ISODate, sport: ListSport, nearKm = NEAR_KM): Tick[] {
+  const past = events.filter((e) => e.date <= now && e.venueId && countsFor(e, sport));
   return list.map((gr) => {
     const vs = venues.filter((v) => isGround(v, gr, nearKm));
     const ids = new Set(vs.map((v) => v.id));
