@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countdown, googleCalendarUrl, icsFor, photoWindow, photosShortcutUrl, schedule, soon, toPhoneTime, venueOffset } from './upcoming';
+import { countdown, googleCalendarUrl, icsFor, photoWindow, photosShortcutUrl, schedule, soon, toPhoneTime, venueOffset, instant } from './upcoming';
 import type { LiveEvent } from './types';
 
 const e: LiveEvent = {
@@ -60,7 +60,7 @@ describe('photos from that night', () => {
   it('runs the Shortcut by name with the window', () => {
     const u = photosShortcutUrl({ ...base, id: 'x', kind: 'concert', title: '', time: '19:00', performers: [{ name: 'Deftones', role: 'headliner' }], seat: {}, ticket: {}, companions: [], createdAt: '', updatedAt: '' } as LiveEvent);
     expect(u.startsWith('shortcuts://run-shortcut?name=Encore%20Photos&input=text&text=')).toBe(true);
-    expect(JSON.parse(decodeURIComponent(u.split('text=')[1]))).toEqual({ start: 'June 6, 2024 at 4:00 PM', end: 'June 7, 2024 at 3:00 AM', title: 'Deftones' });
+    expect(JSON.parse(decodeURIComponent(u.split('text=')[1]))).toEqual({ start: '2024-06-06T16:00:00Z', end: '2024-06-07T03:00:00Z', title: 'Deftones' });
   });
 });
 
@@ -81,5 +81,12 @@ describe('photos across time zones', () => {
     expect(venueOffset({ countryCode: 'GB' }, '2024-01-10')).toBe(0);
     expect(venueOffset(undefined, '2024-01-10')).toBeUndefined();
     expect(toPhoneTime('2024-01-10T20:00:00', undefined, ny)).toBe('2024-01-10T20:00:00');
+  });
+});
+
+describe('exact moments for the Shortcut', () => {
+  it('sends the venue time as UTC', () => {
+    expect(instant('2026-11-22T17:00:00', { countryCode: 'DE' })).toBe('2026-11-22T16:00:00Z');
+    expect(instant('2027-06-06T16:00:00', { countryCode: 'US', lng: -80.84, lat: 35.2 })).toBe('2027-06-06T20:00:00Z');
   });
 });

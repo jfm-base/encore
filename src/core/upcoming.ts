@@ -116,13 +116,14 @@ export function photoWindow(e: Pick<LiveEvent, 'date' | 'endDate' | 'time' | 'do
 
 /**
  * Runs the Photos Shortcut with the event's window (and its name, for the Shortcut to show).
- * The window is in the venue's time; the Shortcut reads times in the phone's time zone,
- * so they're converted first (a show in Frankfurt at 8 PM, looked up from New York, is 2 PM).
+ * The window is in the venue's time; it's sent as the exact moment in UTC
+ * ("2026-11-22T16:00:00Z"), which Shortcuts reads the same whatever the phone's
+ * language, region, 12/24-hour setting or time zone.
  */
 export function photosShortcutUrl(e: LiveEvent, v?: Pick<Venue, 'lat' | 'lng' | 'countryCode'>): string {
   const w = photoWindow(e);
-  const here = (local: string) => spoken(toPhoneTime(local, v));
-  const text = JSON.stringify({ start: here(w.start), end: here(w.end), title: eventTitle(e) });
+  const at = (local: string) => instant(local, v);
+  const text = JSON.stringify({ start: at(w.start), end: at(w.end), title: eventTitle(e) });
   return `shortcuts://run-shortcut?name=${encodeURIComponent(PHOTOS_SHORTCUT)}&input=text&text=${encodeURIComponent(text)}`;
 }
 
@@ -174,4 +175,17 @@ export function toPhoneTime(local: string, v?: Pick<Venue, 'lat' | 'lng' | 'coun
   const p = new Date(utc.getTime() + phone * 60_000);
   const p2 = (n: number) => String(n).padStart(2, '0');
   return `${p.getUTCFullYear()}-${p2(p.getUTCMonth() + 1)}-${p2(p.getUTCDate())}T${p2(p.getUTCHours())}:${p2(p.getUTCMinutes())}:00`;
+}
+
+/**
+ * A venue-local time as an exact moment, ISO 8601 in UTC. Where the venue's zone
+ * can't be estimated, the phone's own zone is assumed (the show was likely near home).
+ */
+export function instant(local: string, v?: Pick<Venue, 'lat' | 'lng' | 'countryCode'>): string {
+  const off = venueOffset(v, local.slice(0, 10));
+  const [d, t] = local.split('T');
+  const [y, mo, da] = d.split('-').map(Number);
+  const [h, mi] = t.split(':').map(Number);
+  const ms = off === undefined ? new Date(y, mo - 1, da, h, mi).getTime() : Date.UTC(y, mo - 1, da, h, mi) - off * 3600_000;
+  return new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 }

@@ -10,7 +10,7 @@ export function photosShortcutReady(set?: boolean): boolean {
 
 /**
  * How to make the Shortcut. Encore sends it the event's window as a small
- * dictionary: {"start": "June 6, 2024 at 4:00 PM", "end": "June 7, 2024 at 3:00 AM", "title": …}.
+ * dictionary: {"start": "2024-06-06T20:00:00Z", "end": "2024-06-07T07:00:00Z", "title": …} (exact moments in UTC).
  */
 export function PhotosShortcutSteps() {
   return (
