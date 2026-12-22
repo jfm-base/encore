@@ -8,6 +8,7 @@ import { useStore } from '../state/store';
 import { Empty } from './common';
 import { Icon } from './icons';
 import { ChecklistsCard } from './Checklists';
+import { personHref } from '../core/people';
 import { artistHref } from '../core/artist';
 
 export function PassportScreen() {
@@ -100,7 +101,7 @@ export function PassportScreen() {
         </div>
       )}
       {year === 'all' && <ChecklistsCard />}
-      <Ranked title="Went with" items={s.topCompanions} href={(c) => `#/events?q=${encodeURIComponent(c.label)}`} />
+      <Ranked title="Went with" items={s.topCompanions} href={(c) => personHref(c.label)} />
 
       {s.first && (
         <div className="card card-pad milestones">

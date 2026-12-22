@@ -63,6 +63,13 @@ export const eventTitle = (e: LiveEvent) => {
 
 export interface Count { key: string; label: string; n: number; sub?: string }
 
+/** "Section 113 · Row K · Seat 7", or "GA · Floor". */
+export function seatLine(s: LiveEvent['seat']): string {
+  const parts = s.ga ? ['GA', s.section] : [s.section && `Section ${s.section}`, s.row && `Row ${s.row}`, s.seat && `Seat ${s.seat}`];
+  if (s.entrance) parts.push(s.entrance);
+  return parts.filter(Boolean).join(' · ');
+}
+
 const top = (m: Map<string, Count>, limit: number) => [...m.values()].sort((a, b) => b.n - a.n || a.label.localeCompare(b.label)).slice(0, limit);
 const bump = (m: Map<string, Count>, key: string, label: string, sub?: string) => {
   const c = m.get(key);
@@ -115,6 +122,7 @@ export function computeStats(d: AppData, today: string, filter?: (e: LiveEvent) 
   const spent = new Map<string, number>();
   let spentTotal = 0, spentEvents = 0;
   const record = { w: 0, l: 0, d: 0 };
+  const teamRecords = new Map<string, { w: number; l: number; d: number }>();
   let songsHeard = 0;
 
   for (const e of past) {
@@ -153,6 +161,11 @@ export function computeStats(d: AppData, today: string, filter?: (e: LiveEvent) 
       if (team) bump(teams, team.toLowerCase(), team);
       const o = outcome(e.boxScore, side);
       if (o === 'W') record.w++; else if (o === 'L') record.l++; else if (o === 'D') record.d++;
+      if (team && o) {
+        const r = teamRecords.get(team.toLowerCase()) ?? { w: 0, l: 0, d: 0 };
+        if (o === 'W') r.w++; else if (o === 'L') r.l++; else r.d++;
+        teamRecords.set(team.toLowerCase(), r);
+      }
     }
     // Only your own ticket counts toward what you spent, not the ones bought for others.
     const mine = yourShare(e.ticket);
@@ -180,7 +193,11 @@ export function computeStats(d: AppData, today: string, filter?: (e: LiveEvent) 
     topCompanions: top(comps, 8),
     songsHeard,
     record,
-    teams: top(teams, 6),
+    // Each team's line reads its record when you were there: "5–2".
+    teams: top(teams, 12).map((t) => {
+      const r = teamRecords.get(t.key);
+      return r ? { ...t, sub: `${r.w}–${r.l}${r.d ? `–${r.d}` : ''} when you were there` } : t;
+    }),
     spent: {
       base: fx.base,
       total: spentTotal,

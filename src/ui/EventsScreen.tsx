@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { today } from '../core/dates';
 import { flag, plural } from '../core/format';
 import { locateVenue } from '../core/geocode';
-import { actDay, byDateDesc, eventDays, eventTitle, setlists } from '../core/stats';
+import { actDay, byDateDesc, eventDays, eventTitle, seatLine, setlists } from '../core/stats';
+import { venueSummary } from '../core/people';
+import { KIND_SHORT, KINDS } from '../core/types';
 import type { Kind, LiveEvent, Venue } from '../core/types';
 import { useStore } from '../state/store';
 import { Empty, KindChips, toast } from './common';
@@ -94,6 +96,7 @@ export function VenueScreen({ id }: { id: string }) {
   const [moving, setMoving] = useState(false);
   const data = useMemo(() => ({ events: all, venues, settings: {} }), [all, venues]);
   const mapPins = useMemo(() => pins(data, (e) => e.venueId === id), [data, id]);
+  const sum = useMemo(() => venueSummary(events.filter((e) => e.date <= today())), [events]);
   if (!venue) return <Empty title="Venue not found" />;
 
   const locate = async () => {
@@ -118,7 +121,16 @@ export function VenueScreen({ id }: { id: string }) {
       </div>
       {venue.lat === undefined && <div className="banner">This venue has no location yet, so it isn't on the map.</div>}
       {venue.approx && <div className="banner">The pin is at the city's centre (setlist.fm only gives the city). Find the building to place it exactly.</div>}
-      <div className="card">{events.map((e, i) => <EventRow key={e.id} e={e} first={i === 0} showYear />)}</div>
+      {events.length > 1 && (
+        <div className="summary">
+          <div className="card"><div className="k">Visits</div><div className="v num">{events.length}</div><div className="tile-sub">{KINDS.filter((k) => sum.kinds[k]).map((k) => `${sum.kinds[k]} ${KIND_SHORT[k].toLowerCase()}`).join(', ')}</div></div>
+          {sum.rating !== undefined
+            ? <div className="card"><div className="k">Your rating</div><div className="v num">{sum.rating.toFixed(1)}<span className="faint" style={{ fontSize: 15 }}> / 5</span></div><div className="tile-sub">average here</div></div>
+            : sum.first && <div className="card"><div className="k">First visit</div><div className="v num" style={{ fontSize: 20 }}>{sum.first.date.slice(0, 4)}</div></div>}
+        </div>
+      )}
+      {sum.repeat.length > 0 && <p className="hint" style={{ margin: '0 4px 10px' }}>Seen here more than once: {sum.repeat.map((a) => `${a.name} (${a.n})`).join(', ')}</p>}
+      <div className="card">{events.map((e, i) => <EventRow key={e.id} e={e} first={i === 0} showYear note={seatLine(e.seat) || undefined} />)}</div>
       <div className="actions">
         {(venue.lat === undefined || venue.approx) && <button className="btn" disabled={busy} onClick={locate}><Icon.locate /> {busy ? 'Looking…' : 'Find on map'}</button>}
         <button className="btn" onClick={() => setMoving(true)}>Change location</button>

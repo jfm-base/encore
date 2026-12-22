@@ -9,6 +9,7 @@ import { PromptHost, ToastHost, toast } from './ui/common';
 import { ArtistScreen, ArtistsScreen } from './ui/ArtistScreen';
 import { ChecklistScreen } from './ui/Checklists';
 import { EventForm } from './ui/EventForm';
+import { PersonScreen } from './ui/PersonScreen';
 import { ReviewScreen } from './ui/ReviewScreen';
 import { EventScreen } from './ui/EventScreen';
 import { EventsScreen, VenueScreen } from './ui/EventsScreen';
@@ -21,7 +22,7 @@ import { SettingsScreen } from './ui/SettingsScreen';
 type Route =
   | { name: 'map' } | { name: 'events'; q?: string } | { name: 'passport' } | { name: 'settings' }
   | { name: 'event'; id: string; day?: string } | { name: 'venue'; id: string }
-  | { name: 'artist'; id: string } | { name: 'artists' } | { name: 'review'; year: string } | { name: 'checklist'; id: string };
+  | { name: 'artist'; id: string } | { name: 'artists' } | { name: 'review'; year: string } | { name: 'checklist'; id: string } | { name: 'person'; id: string };
 
 const parse = (h: string): Route => {
   let m = h.match(/^#\/event\/([^?]+)(?:\?day=(\d{4}-\d{2}-\d{2}))?$/);
@@ -29,6 +30,8 @@ const parse = (h: string): Route => {
   m = h.match(/^#\/artist\/(.+)$/);
   if (m) return { name: 'artist', id: decodeURIComponent(m[1]) };
   if (h === '#/artists') return { name: 'artists' };
+  m = h.match(/^#\/person\/(.+)$/);
+  if (m) return { name: 'person', id: decodeURIComponent(m[1]) };
   m = h.match(/^#\/checklist\/([a-z0-9]+)$/);
   if (m) return { name: 'checklist', id: m[1] };
   m = h.match(/^#\/review\/(\d{4})$/);
@@ -42,9 +45,9 @@ const parse = (h: string): Route => {
   return { name: 'map' };
 };
 
-const TITLES: Record<Route['name'], string> = { map: '', events: 'Events', passport: 'Passport', settings: 'Settings', event: '', venue: 'Venue', artist: '', artists: 'Artists', review: 'Year in review', checklist: 'Checklist' };
+const TITLES: Record<Route['name'], string> = { map: '', events: 'Events', passport: 'Passport', settings: 'Settings', event: '', venue: 'Venue', artist: '', artists: 'Artists', review: 'Year in review', checklist: 'Checklist', person: '' };
 /** Screens opened from another one: they get a back button, not a tab. */
-const SUB: Route['name'][] = ['event', 'venue', 'artist', 'artists', 'review', 'checklist'];
+const SUB: Route['name'][] = ['event', 'venue', 'artist', 'artists', 'review', 'checklist', 'person'];
 
 export default function App() {
   const [route, setRoute] = useState<Route>(() => parse(location.hash));
@@ -122,6 +125,7 @@ export default function App() {
       {route.name === 'venue' && <VenueScreen key={route.id} id={route.id} />}
       {route.name === 'artist' && <ArtistScreen key={route.id} name={route.id} />}
       {route.name === 'artists' && <ArtistsScreen />}
+      {route.name === 'person' && <PersonScreen key={route.id} name={route.id} />}
       {route.name === 'checklist' && <ChecklistScreen key={route.id} id={route.id} />}
       {route.name === 'review' && <ReviewScreen key={route.year} year={route.year} />}
 

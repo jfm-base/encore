@@ -3,6 +3,7 @@ import { dateRangeLabel, formatDate, formatTime, relativeDays, today } from '../
 import { isRacing, leagueById, leagueLabel, outcome } from '../core/espn';
 import { isFavourite } from '../core/f1';
 import { artistHref } from '../core/artist';
+import { personHref } from '../core/people';
 import { countdown, directionsUrl, icsFor, schedule } from '../core/upcoming';
 import { flag, int, money } from '../core/format';
 import { parseManualSetlist, setLabel, setlistToText, songCount } from '../core/setlist';
@@ -154,7 +155,7 @@ export function EventScreen({ id, day }: { id: string; day?: string }) {
       )}
 
       {e.companions.length > 0 && (
-        <div className="card card-pad"><div className="card-label"><Icon.people /> Went with</div><div className="people">{e.companions.map((c) => <a key={c} className="person" href={`#/events?q=${encodeURIComponent(c)}`}>{c}</a>)}</div></div>
+        <div className="card card-pad"><div className="card-label"><Icon.people /> Went with</div><div className="people">{e.companions.map((c) => <a key={c} className="person" href={personHref(c)}>{c}</a>)}</div></div>
       )}
       {e.notes && <div className="card card-pad"><div className="card-label">Notes</div><p className="notes">{e.notes}</p></div>}
 
