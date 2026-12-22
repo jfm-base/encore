@@ -4,13 +4,13 @@ import { isRacing, leagueById, leagueLabel, outcome } from '../core/espn';
 import { isFavourite } from '../core/f1';
 import { artistHref } from '../core/artist';
 import { personHref } from '../core/people';
-import { countdown, directionsUrl, icsFor, schedule } from '../core/upcoming';
+import { countdown, directionsUrl, googleCalendarUrl, icsFor, schedule } from '../core/upcoming';
 import { flag, int, money } from '../core/format';
 import { parseManualSetlist, setLabel, setlistToText, songCount } from '../core/setlist';
 import { actDay, acts, eventDays, eventTitle, yourShare, type Act } from '../core/stats';
 import { dayChip, dayLong, LineupSheet } from './Lineup';
 import { plural } from '../core/format';
-import { KIND_COLOR, KIND_LABEL, type BoxScore, type LiveEvent, type Performer, type RaceLine, type RaceResult, type Setlist } from '../core/types';
+import { KIND_COLOR, KIND_LABEL, type BoxScore, type LiveEvent, type Performer, type RaceLine, type RaceResult, type Setlist, type Venue } from '../core/types';
 import { useStore } from '../state/store';
 import { Sheet, Stars, toast, toastUndo } from './common';
 import { EventForm, refineVenue } from './EventForm';
@@ -218,14 +218,7 @@ function UpcomingCard({ e }: { e: LiveEvent }) {
   const venue = useStore((s) => s.venues.find((v) => v.id === e.venueId));
   const c = countdown(e, today());
   const run = schedule(e);
-  const addToCalendar = () => {
-    const ics = icsFor(e, venue);
-    // iPhone opens a calendar file straight into "Add to Calendar".
-    const a = document.createElement('a');
-    a.href = `data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}`;
-    a.download = `${eventTitle(e).replace(/[^\w -]+/g, '').slice(0, 40) || 'event'}.ics`;
-    document.body.appendChild(a); a.click(); a.remove();
-  };
+  const [cal, setCal] = useState(false);
   return (
     <div className="card upcoming-card">
       {c && (
@@ -241,10 +234,48 @@ function UpcomingCard({ e }: { e: LiveEvent }) {
       )}
       {!run.length && <p className="hint" style={{ margin: '0 18px 12px' }}>Add doors and set times in Edit when they're announced.</p>}
       <div className="up-actions">
-        <button className="btn" onClick={addToCalendar}><Icon.calendar /> Calendar</button>
+        <button className="btn" onClick={() => setCal(true)}><Icon.calendar /> Calendar</button>
         {venue && <a className="btn" href={directionsUrl(venue)} target="_blank" rel="noreferrer"><Icon.directions /> Directions</a>}
       </div>
+      {cal && <CalendarSheet e={e} venue={venue} onClose={() => setCal(false)} />}
     </div>
+  );
+}
+
+/**
+ * Add to a calendar. A Home Screen app on iPhone can't download files, so a
+ * plain calendar-file link does nothing there: Apple Calendar goes through the
+ * share sheet instead, Google Calendar through a ready-filled web page, and the
+ * file download stays for computers.
+ */
+function CalendarSheet({ e, venue, onClose }: { e: LiveEvent; venue?: Venue; onClose: () => void }) {
+  const name = `${eventTitle(e).replace(/[^\w -]+/g, '').slice(0, 40).trim() || 'event'}.ics`;
+  const file = () => new File([icsFor(e, venue)], name, { type: 'text/calendar' });
+  const canShareFile = (() => { try { return !!navigator.canShare?.({ files: [file()] }); } catch { return false; } })();
+  const download = () => {
+    const a = document.createElement('a');
+    a.href = `data:text/calendar;charset=utf-8,${encodeURIComponent(icsFor(e, venue))}`;
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+  const share = async () => {
+    try { await navigator.share({ files: [file()] }); onClose(); }
+    catch (err) { if ((err as Error).name !== 'AbortError') toast('Couldn\'t open the share sheet. Try Google Calendar, or the file download.'); }
+  };
+  return (
+    <Sheet title="Add to calendar" onClose={onClose}>
+      <div className="cal-options">
+        {canShareFile && (
+          <>
+            <button className="btn primary block" onClick={share}><Icon.calendar /> Apple Calendar</button>
+            <p className="hint">Opens the share sheet: choose <b>Calendar</b>, or, if it isn't listed, <b>Save to Files</b>, then open the file in Files and tap <b>Add</b>.</p>
+          </>
+        )}
+        <a className="btn block" href={googleCalendarUrl(e, venue)} target="_blank" rel="noreferrer" onClick={onClose}>Google Calendar</a>
+        <button className="btn block" onClick={() => { download(); onClose(); }}>Download calendar file (.ics)</button>
+        <p className="hint">The entry starts at doors (or the first set) and runs three hours, with a reminder three hours before. Your seats and the running order go in its notes.</p>
+      </div>
+    </Sheet>
   );
 }
 

@@ -47,26 +47,48 @@ const fold = (l: string) => (l.length <= 74 ? l : l.match(/.{1,73}/g)!.join('\r\
  * A calendar file for the event. With a time it runs from doors (or the start) for
  * three hours, in the phone's time zone; without one it's an all-day event.
  */
-export function icsFor(e: LiveEvent, v?: Venue, now = new Date()): string {
+/**
+ * When the calendar entry runs, in the venue's local time: from doors (or the
+ * first set, or the start) for three hours; a whole day (or the festival's days)
+ * when no time is known.
+ */
+function when(e: LiveEvent): { allDay: boolean; start: string; end: string } {
   const start = e.doors ?? e.performers.map((p) => p.time).filter(Boolean).sort()[0] ?? e.time;
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Encore//Live events//EN', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT',
-    `UID:${e.id}@encore`, `DTSTAMP:${stamp(now)}`];
   if (start && !e.endDate) {
     const [h, m] = start.split(':').map(Number);
     const endH = h + 3;
     const endDay = endH >= 24 ? addDays(e.date, 1) : e.date;
     const p2 = (n: number) => String(n).padStart(2, '0');
-    lines.push(`DTSTART:${ymd(e.date)}T${p2(h)}${p2(m)}00`, `DTEND:${ymd(endDay)}T${p2(endH % 24)}${p2(m)}00`);
-  } else {
-    lines.push(`DTSTART;VALUE=DATE:${ymd(e.date)}`, `DTEND;VALUE=DATE:${ymd(addDays(e.endDate ?? e.date, 1))}`);
+    return { allDay: false, start: `${ymd(e.date)}T${p2(h)}${p2(m)}00`, end: `${ymd(endDay)}T${p2(endH % 24)}${p2(m)}00` };
   }
+  return { allDay: true, start: ymd(e.date), end: ymd(addDays(e.endDate ?? e.date, 1)) };
+}
+
+const notesFor = (e: LiveEvent) => [
+  ...schedule(e).map((s) => `${s.time} ${s.what}`),
+  [e.seat.section && `Section ${e.seat.section}`, e.seat.row && `Row ${e.seat.row}`, e.seat.seat && `Seat ${e.seat.seat}`].filter(Boolean).join(', '),
+].filter(Boolean);
+
+/** The same entry as a ready-filled Google Calendar event (works from any browser or app). */
+export function googleCalendarUrl(e: LiveEvent, v?: Venue): string {
+  const t = when(e);
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: eventTitle(e), dates: `${t.start}/${t.end}` });
+  if (v) q.set('location', [v.name, v.city, v.country].filter(Boolean).join(', '));
+  const notes = notesFor(e);
+  if (notes.length) q.set('details', notes.join('\n'));
+  return `https://calendar.google.com/calendar/render?${q}`;
+}
+
+export function icsFor(e: LiveEvent, v?: Venue, now = new Date()): string {
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Encore//Live events//EN', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT',
+    `UID:${e.id}@encore`, `DTSTAMP:${stamp(now)}`];
+  const t = when(e);
+  if (t.allDay) lines.push(`DTSTART;VALUE=DATE:${t.start}`, `DTEND;VALUE=DATE:${t.end}`);
+  else lines.push(`DTSTART:${t.start}`, `DTEND:${t.end}`);
   lines.push(`SUMMARY:${esc(eventTitle(e))}`);
   if (v) lines.push(`LOCATION:${esc([v.name, v.city, v.country].filter(Boolean).join(', '))}`);
   if (v?.lat !== undefined && v.lng !== undefined) lines.push(`GEO:${v.lat};${v.lng}`);
-  const notes = [
-    ...schedule(e).map((s) => `${s.time} ${s.what}`),
-    [e.seat.section && `Section ${e.seat.section}`, e.seat.row && `Row ${e.seat.row}`, e.seat.seat && `Seat ${e.seat.seat}`].filter(Boolean).join(', '),
-  ].filter(Boolean);
+  const notes = notesFor(e);
   if (notes.length) lines.push(`DESCRIPTION:${esc(notes.join('\n'))}`);
   lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(eventTitle(e))}`, 'TRIGGER:-PT3H', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR');
   return lines.map(fold).join('\r\n') + '\r\n';

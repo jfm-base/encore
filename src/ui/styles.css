@@ -539,3 +539,7 @@ a.chip { text-decoration: none; color: inherit; }
 }
 [data-fold="closed"].section-title::after, [data-fold="closed"] > .section-title::after, [data-fold="closed"].card-title::after, [data-fold="closed"] > .card-title::after, [data-fold="closed"] > h2::after { transform: rotate(-45deg); vertical-align: 0; }
 .card:has(> [data-fold="closed"]) .card-head, .card [data-fold="closed"].card-title { margin-bottom: 0 !important; }
+
+.cal-options { display: flex; flex-direction: column; gap: 10px; }
+.cal-options .hint { margin: -2px 4px 6px; }
+.cal-options a.btn { text-decoration: none; display: flex; justify-content: center; align-items: center; }

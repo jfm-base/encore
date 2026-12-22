@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countdown, icsFor, schedule, soon } from './upcoming';
+import { countdown, googleCalendarUrl, icsFor, schedule, soon } from './upcoming';
 import type { LiveEvent } from './types';
 
 const e: LiveEvent = {
@@ -34,5 +34,16 @@ describe('upcoming shows', () => {
     const allDay = icsFor({ ...e, kind: 'festival', endDate: '2027-03-07', doors: undefined, time: undefined, performers: [] });
     expect(allDay).toContain('DTSTART;VALUE=DATE:20270305');
     expect(allDay).toContain('DTEND;VALUE=DATE:20270308');
+  });
+});
+
+describe('google calendar link', () => {
+  it('fills in the event', () => {
+    const e = { id: 'x', kind: 'concert', title: '', date: '2027-06-06', time: '19:00', performers: [{ name: 'Deftones', role: 'headliner' }], seat: { section: '12', row: 'E' }, ticket: {}, companions: [], createdAt: '', updatedAt: '' } as never;
+    const u = new URL(googleCalendarUrl(e, { id: 'v', name: 'Truliant Amphitheater', city: 'Charlotte' }));
+    expect(u.searchParams.get('dates')).toBe('20270606T190000/20270606T220000');
+    expect(u.searchParams.get('text')).toBe('Deftones');
+    expect(u.searchParams.get('location')).toBe('Truliant Amphitheater, Charlotte');
+    expect(u.searchParams.get('details')).toContain('Section 12, Row E');
   });
 });
