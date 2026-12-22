@@ -12,7 +12,6 @@ import { ChecklistScreen } from './ui/Checklists';
 import { EventForm } from './ui/EventForm';
 import { ToursScreen } from './ui/ToursScreen';
 import { useFolding } from './ui/fold';
-import { pinTabBar } from './ui/pinBar';
 import { autoCheckTours } from './state/tour';
 import { PersonScreen } from './ui/PersonScreen';
 import { ReviewScreen } from './ui/ReviewScreen';
@@ -95,9 +94,6 @@ export default function App() {
 
   // Tour dates: check by itself every few days, once it's set up.
   useEffect(() => { if (hydrated) { const t = window.setTimeout(() => autoCheckTours(), 15000); return () => clearTimeout(t); } }, [hydrated]);
-
-  // iOS can leave the tab bar partway up the screen after a screenshot or the share sheet: put it back.
-  useEffect(() => (hydrated ? pinTabBar() : undefined), [hydrated]);
 
   // Tap a header to fold what's under it, remembered per screen.
   const screenRef = useRef<HTMLDivElement>(null);
