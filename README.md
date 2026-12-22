@@ -49,6 +49,30 @@ Pick **Sports**, then **Formula 1** as the league. The form swaps the two teams 
 
 Results come from [Jolpica](https://github.com/jolpica/jolpica-f1), the free successor to the Ergast F1 API, fetched straight from the phone (no key or lookup job). Any date during the weekend works, practice days included. In a spreadsheet import, use `League` = `F1` (or `Formula 1`) and put the Grand Prix in `Event`. **Fill in details → Formula 1 results** then finds the results for every past race at once.
 
+### Artists, people, venues
+
+Tap an artist's name (on an event, in Passport, or in **All artists**) for every night you saw them, openers included. The page shows the songs you've heard most, with first and last time, and who you went with. **Compared with their recent shows** fetches their last ~60 setlists through the lookup job. It lists the rare songs you heard (in at most 1 in 8 recent shows) and the regulars you've never heard live (in at least 1 in 3). People under "Went with" have pages too. Venue pages show your visits and rating, with where you sat each time. "Teams you cheered for" shows each team's record when you were there.
+
+### Upcoming shows
+
+An upcoming event shows a countdown, the night's running order (doors and each act's set time, set in Edit), **Calendar** (a calendar file with a reminder three hours before), and **Directions** in Maps.
+
+### Year in review
+
+Passport → **Your year in review** shows the year's events, artists new to you, songs, places, money and distance travelled. Distance needs **Settings → Home**, a town rather than an address. **Share as an image** makes a card for Messages or Instagram.
+
+### Checklists
+
+Passport → **Checklists** tracks the MLB, NFL, NBA, NHL and Premier League (2025–26 clubs) grounds, plus this season's F1 circuits from the calendar. A ground counts once you've been to any event there, matched by name (including former names) or by your venue's position. The map shows the ones still to go in grey.
+
+### Tour alerts
+
+**Settings → Tour alerts** (or the banner on Events) checks Ticketmaster for upcoming shows by the artists you've seen. It keeps the ones within a distance of home and of the cities you've been to twice. Tickets, **Add** (puts it in your events) and **Mute** are on each date. After the first check, it checks again by itself every few days when you open the app. Setup:
+
+1. Get a free key: sign up at [developer.ticketmaster.com](https://developer.ticketmaster.com), open **My Apps** and copy the **Consumer Key**.
+2. In the backup repository, add it as the Actions secret `TICKETMASTER_API_KEY` (Settings → Secrets and variables → Actions).
+3. In the app, **Settings → Setlists & box scores → Update it**, so the lookup job knows Ticketmaster (job v3). The job adds the key itself and removes it from anything it saves.
+
 ## Data and privacy
 
 Everything is stored on the device in IndexedDB; the app has no server of its own. The GitHub token

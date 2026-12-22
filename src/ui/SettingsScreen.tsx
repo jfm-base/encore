@@ -10,6 +10,7 @@ import { searchPlaces, type Place } from '../core/geocode';
 import { selectData, useStore } from '../state/store';
 import { askPassphrase, Seg, Sheet, shareOrDownload, toast } from './common';
 import { EncryptionCard } from './Encryption';
+import { Icon } from './icons';
 import { GitHubBackupCard } from './GitHubBackup';
 import { EnrichSheet, ImportSheet } from './ImportExport';
 
@@ -24,6 +25,12 @@ export function SettingsScreen() {
 
       <div className="section-title">Setlists & box scores</div>
       <LookupCard />
+
+      <div className="section-title">Tour alerts</div>
+      <a className="card card-pad tile-link" href="#/tours">
+        <div className="toggle-row" style={{ borderTop: 0, padding: 0 }}><span><b>Tour dates near you</b></span><Icon.chev /></div>
+        <p className="hint" style={{ margin: '6px 2px 0' }}>Upcoming shows for artists you've seen, from Ticketmaster, through the lookup job. Needs a free Ticketmaster key saved as the <code>TICKETMASTER_API_KEY</code> secret in your backup repository.</p>
+      </a>
 
       <div className="section-title">Appearance</div>
       <div className="card card-pad">
@@ -123,7 +130,7 @@ function LookupCard() {
           <ol className="steps" style={{ marginBottom: 12 }}>
             <li>
               Lookup job: {state === 'current' ? <b className="pos">installed ✓</b> : state === 'checking' ? 'checking…' : state === 'missing' ? <b>not installed</b> : state === 'outdated' ? <b>update available</b> : 'unknown'}
-              {state !== 'current' && state !== 'checking' && <> <button className="link" disabled={busy} onClick={install}>{busy ? 'Installing…' : state === 'outdated' ? 'Update it (adds bulk lookups)' : 'Install it'}</button></>}
+              {state !== 'current' && state !== 'checking' && <> <button className="link" disabled={busy} onClick={install}>{busy ? 'Installing…' : state === 'outdated' ? 'Update it (adds tour dates)' : 'Install it'}</button></>}
             </li>
             <li>
               Get a free API key at <a className="link" href="https://www.setlist.fm/settings/api" target="_blank" rel="noreferrer">setlist.fm → Settings → API</a> (sign in, then apply for a non-commercial key).

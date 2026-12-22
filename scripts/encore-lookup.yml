@@ -1,8 +1,8 @@
-# encore-lookup v2
+# encore-lookup v3
 # Encore lookup job. Lives in the PRIVATE backup repository as
 # .github/workflows/encore-lookup.yml (the app can install it for you).
-# The app starts it to fetch setlists (setlist.fm, one or a batch) or, if ESPN can't be reached
-# from the phone, a box score. It reads only .github/encore and encore/lookups,
+# The app starts it to fetch setlists (setlist.fm, one or a batch), tour dates (Ticketmaster)
+# or, if ESPN can't be reached from the phone, a box score. It reads only .github/encore and encore/lookups,
 # never the backups.
 name: Encore lookup
 
@@ -38,6 +38,7 @@ jobs:
           LOOKUP_ID: ${{ inputs.id }}
           LOOKUP_URL: ${{ inputs.url }}
           SETLISTFM_API_KEY: ${{ secrets.SETLISTFM_API_KEY }}
+          TICKETMASTER_API_KEY: ${{ secrets.TICKETMASTER_API_KEY }}
         run: node .github/encore/lookup.mjs
       - name: Save
         run: |
