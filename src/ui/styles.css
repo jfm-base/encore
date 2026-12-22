@@ -446,3 +446,19 @@ button:disabled { cursor: default; }
 .classif .pts { text-align: right; width: 34px; font-weight: 600; font-size: 13px; }
 .classif tr.mine td { background: color-mix(in srgb, var(--k, var(--accent)) 12%, transparent); }
 .tag-mine { font-size: 12px; font-weight: 700; color: var(--accent); }
+
+/* Artist pages */
+.ev-artists { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ev-artists .chip { display: inline-flex; align-items: center; gap: 2px; text-decoration: none; color: inherit; }
+.ic-chev { width: 14px; height: 14px; opacity: .55; vertical-align: -2px; }
+.artist-link { color: inherit; text-decoration: none; }
+.artist-link::after { content: ' ›'; opacity: .45; }
+.artist-rating { margin-top: 6px; display: flex; align-items: center; gap: 4px; font-size: 14px; }
+.kind-label svg { width: 14px; height: 14px; vertical-align: -2px; }
+.tile-link { color: inherit; text-decoration: none; display: block; }
+.tile-link .k { display: flex; justify-content: space-between; align-items: center; }
+.cmp-head { font-weight: 700; font-size: 14px; margin: 14px 0 6px; }
+.cmp-list { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.6; }
+.cmp-list .muted { font-size: 13px; }
+.chips-inline { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+.chips-inline .chip { text-decoration: none; color: inherit; }

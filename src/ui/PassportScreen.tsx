@@ -6,6 +6,8 @@ import { KIND_COLOR, KIND_SHORT, KINDS, type Kind } from '../core/types';
 import { useFx, useFxStore } from '../state/fx';
 import { useStore } from '../state/store';
 import { Empty } from './common';
+import { Icon } from './icons';
+import { artistHref } from '../core/artist';
 
 export function PassportScreen() {
   const events = useStore((s) => s.events);
@@ -49,7 +51,7 @@ export function PassportScreen() {
         <Tile k="Venues" v={int(s.venues)} />
         <Tile k="Cities" v={int(s.cities)} />
         <Tile k="Countries" v={int(s.countries.length)} sub={s.countries.slice(0, 8).map((c) => flag(c.code)).join(' ')} />
-        {s.artists > 0 && <Tile k="Artists seen" v={int(s.artists)} sub={s.openersOnly ? `${int(s.openersOnly)} only as an opener` : 'headliners and openers'} />}
+        {s.artists > 0 && <Tile k="Artists seen" v={int(s.artists)} sub={s.openersOnly ? `${int(s.openersOnly)} only as an opener` : 'headliners and openers'} href="#/artists" />}
         <Tile k="Songs heard" v={int(s.songsHeard)} sub={s.songsHeard ? 'from setlists, openers too' : 'add setlists to count'} />
         {games > 0 && <Tile k="Your teams" v={`${s.record.w}–${s.record.l}${s.record.d ? `–${s.record.d}` : ''}`} sub={`W–L${s.record.d ? '–D' : ''} · ${Math.round((s.record.w / games) * 100)}% wins`} />}
         {s.spent.events > 0 && (
@@ -79,7 +81,7 @@ export function PassportScreen() {
         </div>
       )}
 
-      <Ranked title="Most seen" items={s.topPerformers} href={(c) => `#/events?q=${encodeURIComponent(c.label)}`} />
+      <Ranked title="Most seen" items={s.topPerformers} href={(c) => artistHref(c.label)} more={{ label: 'All artists', href: '#/artists' }} />
       <Ranked title="Favourite venues" items={s.topVenues} />
       {s.teams.length > 0 && <Ranked title="Teams you cheered for" items={s.teams} href={(c) => `#/events?q=${encodeURIComponent(c.label)}`} />}
       <Ranked title="Songs heard most" items={s.topSongs} unit="time" href={(c) => `#/events?q=${encodeURIComponent(c.label)}`} />
@@ -104,18 +106,19 @@ export function PassportScreen() {
   );
 }
 
-function Tile({ k, v, sub }: { k: string; v: string; sub?: string }) {
-  return <div className="card"><div className="k">{k}</div><div className="v num">{v}</div>{sub && <div className="tile-sub">{sub}</div>}</div>;
+function Tile({ k, v, sub, href }: { k: string; v: string; sub?: string; href?: string }) {
+  const inner = <><div className="k">{k}{href && <Icon.chev />}</div><div className="v num">{v}</div>{sub && <div className="tile-sub">{sub}</div>}</>;
+  return href ? <a className="card tile-link" href={href}>{inner}</a> : <div className="card">{inner}</div>;
 }
 
-function Ranked({ title, items, href, unit = 'time' }: { title: string; items: Count[]; href?: (c: Count) => string; unit?: string }) {
+function Ranked({ title, items, href, unit = 'time', more }: { title: string; items: Count[]; href?: (c: Count) => string; unit?: string; more?: { label: string; href: string } }) {
   const [all, setAll] = useState(false);
   if (!items.length) return null;
   const shown = all ? items : items.slice(0, 5);
   const max = items[0].n;
   return (
     <div className="card">
-      <div className="card-head"><h2 className="card-title">{title}</h2></div>
+      <div className="card-head"><h2 className="card-title">{title}</h2>{more && <a className="link small-link" href={more.href}>{more.label}</a>}</div>
       {shown.map((c, i) => {
         const inner = (
           <>

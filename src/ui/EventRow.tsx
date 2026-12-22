@@ -7,7 +7,7 @@ import { KIND_COLOR, KIND_LABEL, type LiveEvent, type Venue } from '../core/type
 import { useStore } from '../state/store';
 
 /** One event, or with `day` one day of a festival (its acts that day). */
-export function EventRow({ e, first, showYear, day }: { e: LiveEvent; first?: boolean; showYear?: boolean; day?: string }) {
+export function EventRow({ e, first, showYear, day, note }: { e: LiveEvent; first?: boolean; showYear?: boolean; day?: string; note?: string }) {
   const venue = useStore((s) => s.venues.find((v) => v.id === e.venueId));
   const md = formatMonthDay(day ?? e.date);
   const o = outcome(e.boxScore, e.rootingFor);
@@ -26,7 +26,7 @@ export function EventRow({ e, first, showYear, day }: { e: LiveEvent; first?: bo
       </div>
       <div className="main">
         <div className="title">{eventTitle(e)}</div>
-        <div className="subtitle">{sub}</div>
+        <div className="subtitle">{note ? `${note} · ` : ''}{sub}</div>
       </div>
       <div className="end">
         {e.boxScore && <div className={`score ${o ?? ''}`}>{scoreLine(e)}</div>}

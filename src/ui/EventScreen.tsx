@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { dateRangeLabel, formatDate, formatTime, relativeDays, today } from '../core/dates';
 import { isRacing, leagueById, leagueLabel, outcome } from '../core/espn';
 import { isFavourite } from '../core/f1';
+import { artistHref } from '../core/artist';
 import { flag, int, money } from '../core/format';
 import { parseManualSetlist, setLabel, setlistToText, songCount } from '../core/setlist';
 import { actDay, acts, eventDays, eventTitle, yourShare, type Act } from '../core/stats';
@@ -52,6 +53,9 @@ export function EventScreen({ id, day }: { id: string; day?: string }) {
         <h2>{eventTitle(e)}{support.length > 0 && !e.title && !fest && <span className="ev-with"> with {listNames(support.map((p) => p.name))}</span>}</h2>
         {fest && others.length > 0 && <div className="ev-sub">{plural(others.length, 'act')} you saw{days.length > 1 ? ` over ${days.length} days` : ''}</div>}
         {!fest && e.kind !== 'sports' && e.title && headliners.length > 0 && <div className="ev-sub">{headliners.map((p) => p.name).join(' & ')}{support.length > 0 && <span className="muted"> with {listNames(support.map((p) => p.name))}</span>}</div>}
+        {e.kind !== 'sports' && !fest && e.performers.length > 0 && (
+          <div className="ev-artists">{e.performers.map((p) => <a key={p.name} className="chip" href={artistHref(p.name)}>{p.name} <Icon.chev /></a>)}</div>
+        )}
         {e.tour && <div className="ev-sub muted">{e.tour}</div>}
         <div className="ev-when">
           {dateRangeLabel(e.date, e.endDate)}{e.time ? ` · ${formatTime(e.time)}` : ''}
@@ -322,7 +326,7 @@ function ActCard({ e, act }: { e: LiveEvent; act: Act }) {
     <div className="card act">
       <div className="act-head">
         <div className="main">
-          <div className="title">{act.name}</div>
+          <div className="title"><a className="artist-link" href={artistHref(act.name)}>{act.name}</a></div>
           <div className="subtitle">{e.kind === 'festival' ? 'Festival set' : ROLE[act.role]}{s ? ` · ${n} songs` : ''}</div>
           {e.kind === 'festival' && eventDays(e).length > 1 && (
             <select className="act-day" aria-label="Day" value={e.performers[act.index]?.day ?? ''} onChange={(x) => update({ day: x.target.value || undefined })}>

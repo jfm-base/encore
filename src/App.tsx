@@ -6,6 +6,7 @@ import { fxNeeds, useFxStore } from './state/fx';
 import { useStore } from './state/store';
 import { applyTheme, followSystem } from './state/theme';
 import { PromptHost, ToastHost, toast } from './ui/common';
+import { ArtistScreen, ArtistsScreen } from './ui/ArtistScreen';
 import { EventForm } from './ui/EventForm';
 import { EventScreen } from './ui/EventScreen';
 import { EventsScreen, VenueScreen } from './ui/EventsScreen';
@@ -17,11 +18,15 @@ import { SettingsScreen } from './ui/SettingsScreen';
 
 type Route =
   | { name: 'map' } | { name: 'events'; q?: string } | { name: 'passport' } | { name: 'settings' }
-  | { name: 'event'; id: string; day?: string } | { name: 'venue'; id: string };
+  | { name: 'event'; id: string; day?: string } | { name: 'venue'; id: string }
+  | { name: 'artist'; id: string } | { name: 'artists' };
 
 const parse = (h: string): Route => {
   let m = h.match(/^#\/event\/([^?]+)(?:\?day=(\d{4}-\d{2}-\d{2}))?$/);
   if (m) return { name: 'event', id: decodeURIComponent(m[1]), day: m[2] };
+  m = h.match(/^#\/artist\/(.+)$/);
+  if (m) return { name: 'artist', id: decodeURIComponent(m[1]) };
+  if (h === '#/artists') return { name: 'artists' };
   m = h.match(/^#\/venue\/(.+)$/);
   if (m) return { name: 'venue', id: decodeURIComponent(m[1]) };
   m = h.match(/^#\/events(?:\?q=(.*))?$/);
@@ -31,7 +36,9 @@ const parse = (h: string): Route => {
   return { name: 'map' };
 };
 
-const TITLES: Record<Route['name'], string> = { map: '', events: 'Events', passport: 'Passport', settings: 'Settings', event: '', venue: 'Venue' };
+const TITLES: Record<Route['name'], string> = { map: '', events: 'Events', passport: 'Passport', settings: 'Settings', event: '', venue: 'Venue', artist: '', artists: 'Artists' };
+/** Screens opened from another one: they get a back button, not a tab. */
+const SUB: Route['name'][] = ['event', 'venue', 'artist', 'artists'];
 
 export default function App() {
   const [route, setRoute] = useState<Route>(() => parse(location.hash));
@@ -83,7 +90,7 @@ export default function App() {
 
   if (!hydrated) return <div className="splash">Loading…</div>;
 
-  const sub = route.name === 'event' || route.name === 'venue';
+  const sub = SUB.includes(route.name);
   const tab = sub ? null : route.name;
   const home = route.name === 'map';
 
@@ -107,6 +114,8 @@ export default function App() {
       {route.name === 'settings' && <SettingsScreen />}
       {route.name === 'event' && <EventScreen key={route.id} id={route.id} day={route.day} />}
       {route.name === 'venue' && <VenueScreen key={route.id} id={route.id} />}
+      {route.name === 'artist' && <ArtistScreen key={route.id} name={route.id} />}
+      {route.name === 'artists' && <ArtistsScreen />}
 
       <nav className="tabbar">
         <div className="tabs">
