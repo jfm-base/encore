@@ -51,7 +51,8 @@
     if (d[4]) when += ' · ' + date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   }
   var esc = function (s) { return s.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-  var url = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(ics);
+  // Safari refuses to open data: links, but opens a calendar file made on the page (a blob of type text/calendar).
+  var url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
   var name = (get('SUMMARY') || 'event').replace(/[^\w -]+/g, '').slice(0, 40).trim() || 'event';
   root.innerHTML =
     '<div class="card">' +
@@ -62,6 +63,7 @@
       '<a class="btn quiet" id="file" href="' + url + '" download="' + esc(name) + '.ics">Download the file instead</a>' +
     '</div>' +
     '<p class="hint">Calendar opens with the event; tap Add. Then switch back to Encore.</p>';
+  // Opening it (no download) is what brings up Calendar's Add screen; the link below saves the file instead.
   document.getElementById('add').addEventListener('click', function () { location.href = url; });
 })();
 </script>
