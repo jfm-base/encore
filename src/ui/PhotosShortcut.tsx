@@ -28,7 +28,7 @@ export function PhotosShortcutSteps() {
         <li>Tap <b>Add Filter</b>: <b>Date Taken</b> · <b>is after</b>. Tap the date, tap <b>Select Variable</b>, then tap the result of the <code>start</code> step. Add a second filter, <b>Date Taken</b> · <b>is before</b>, with the result of the <code>end</code> step. They must show those names, not a date like 11/16/26. If tapping a name there offers a <b>Type</b>, pick <b>Date</b>.</li>
         <li>Sort by <b>Date Taken</b>, <b>Oldest First</b>, Limit off. Add <b>Quick Look</b> (Show Photos in Quick Look). Tap <b>Done</b>.</li>
       </ol>
-      <p className="hint">Nothing found? Run it from an event in Encore (the ▶ button in Shortcuts sends no times). To see what arrives, add <b>Show Result</b> with the start value after step 5 and run it from Encore once.</p>
+      <p className="hint">Nothing found? Run it from an event in Encore (the ▶ button in Shortcuts sends no times). To see what arrives, add <b>Show Content</b> (or <b>Show Alert</b>) with the start value after the start step and run it from Encore once.</p>
       <p className="hint">Finished, it reads: Receive Text → Get dictionary from Shortcut Input → Get Value for start → Get Value for end in Dictionary → Find All Photos where Date Taken is after Start and before End → Show Photos in Quick Look.</p>
       <p className="hint">The first time, iPhone asks to let Encore open Shortcuts and the Shortcut see your photos: allow both. In the photo viewer, use the share button to save or send one.</p>
     </div>
