@@ -63,7 +63,8 @@ export default function App() {
     return () => window.removeEventListener('hashchange', on);
   }, []);
 
-  // Automatic GitHub backup: on launch, ~20s after any change, and when the app goes to the background.
+  // GitHub sync: on launch, when you come back to the app, every few minutes while it's open,
+  // ~20s after any change, and when the app goes to the background.
   useEffect(() => {
     if (!hydrated) return;
     navigator.storage?.persist?.().catch(() => {});
@@ -77,11 +78,12 @@ export default function App() {
     }); };
     run();
     const unsub = useStore.subscribe((s, prev) => {
-      if (s.events !== prev.events || s.venues !== prev.venues) { clearTimeout(timer); timer = window.setTimeout(run, 20000); }
+      if (s.events !== prev.events || s.venues !== prev.venues || s.deleted !== prev.deleted || s.settings.sharedAt !== prev.settings.sharedAt) { clearTimeout(timer); timer = window.setTimeout(run, 20000); }
     });
-    const onHide = () => { if (document.visibilityState === 'hidden') { clearTimeout(timer); run(); } };
-    document.addEventListener('visibilitychange', onHide);
-    return () => { unsub(); clearTimeout(timer); document.removeEventListener('visibilitychange', onHide); };
+    const onVis = () => { clearTimeout(timer); run(); };
+    document.addEventListener('visibilitychange', onVis);
+    const every = window.setInterval(() => { if (document.visibilityState === 'visible') run(); }, 5 * 60 * 1000);
+    return () => { unsub(); clearTimeout(timer); clearInterval(every); document.removeEventListener('visibilitychange', onVis); };
   }, [hydrated]);
 
   // Tour dates: check by itself every few days, once it's set up.

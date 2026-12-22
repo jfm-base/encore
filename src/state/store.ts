@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { del, get, set } from 'idb-keyval';
 import { fixCountry } from '../core/country';
-import { deviceSettings, festivalSets, fromBackup, migrate, SCHEMA_VERSION } from '../core/io';
+import { DEVICE_SETTINGS, deviceSettings, festivalSets, fromBackup, migrate, SCHEMA_VERSION } from '../core/io';
 import { isSampleId, sampleData } from '../core/sample';
 import { emptyData, type AppData, type LiveEvent, type Settings, type Venue } from '../core/types';
 
@@ -46,7 +46,10 @@ interface Actions {
 
 export type Store = AppData & Actions & { hydrated: boolean };
 
-export const selectData = (s: Store): AppData => ({ events: s.events, venues: s.venues, settings: s.settings });
+export const selectData = (s: Store): AppData => ({ events: s.events, venues: s.venues, settings: s.settings, deleted: s.deleted, syncEpoch: s.syncEpoch });
+
+/** Settings that changing doesn't count as a change to sync (they stay on this device). */
+const LOCAL_KEYS = new Set<string>([...DEVICE_SETTINGS, 'sample', 'sharedAt']);
 
 /** Venues no event points at are dropped, so the map and counts stay clean. */
 const prune = (events: LiveEvent[], venues: Venue[]) => {
@@ -86,13 +89,18 @@ export const useStore = create<Store>()(
         const venue = before.venues.find((v) => v.id === ev?.venueId);
         setState((s) => {
           const events = s.events.filter((e) => e.id !== id);
-          return { events, venues: prune(events, s.venues) };
+          // Remembered so your other devices delete it too (sample events never travel).
+          const deleted = isSampleId(id) ? s.deleted : { ...s.deleted, [id]: new Date().toISOString() };
+          return { events, venues: prune(events, s.venues), deleted };
         });
         return () => setState((s) => {
           if (!ev || s.events.some((e) => e.id === id)) return {};
-          const events = [...s.events.slice(0, index), ev, ...s.events.slice(index)];
+          // Brought back: newer than the delete, on every device.
+          const { [id]: _gone, ...deleted } = s.deleted ?? {};
+          const back = isSampleId(id) ? ev : { ...ev, updatedAt: new Date().toISOString() };
+          const events = [...s.events.slice(0, index), back, ...s.events.slice(index)];
           const venues = venue && !s.venues.some((v) => v.id === venue.id) ? [...s.venues, venue] : s.venues;
-          return { events, venues };
+          return { events, venues, deleted };
         });
       },
 
@@ -108,11 +116,11 @@ export const useStore = create<Store>()(
               venueId = found.id;
               // The sheet may know where a known venue is when we don't yet.
               if (found.lat === undefined && venue.lat !== undefined) {
-                venues[venues.indexOf(found)] = { ...found, lat: venue.lat, lng: venue.lng, approx: venue.approx };
+                venues[venues.indexOf(found)] = { ...found, lat: venue.lat, lng: venue.lng, approx: venue.approx, updatedAt: now };
               }
             } else {
               venueId = uid();
-              venues.push(fixCountry({ ...venue, id: venueId }));
+              venues.push(fixCountry({ ...venue, id: venueId, updatedAt: now }));
             }
           }
           const id = event.id ?? uid();
@@ -144,32 +152,38 @@ export const useStore = create<Store>()(
           if (v.lat !== undefined && v.lng !== undefined && (existing.lat === undefined || (existing.approx && !v.approx))) {
             patch.lat = v.lat; patch.lng = v.lng; patch.approx = v.approx;
           }
-          if (Object.keys(patch).length) setState({ venues: s.venues.map((x) => (x.id === existing.id ? fixCountry({ ...x, ...patch }) : x)) });
+          if (Object.keys(patch).length) setState({ venues: s.venues.map((x) => (x.id === existing.id ? fixCountry({ ...x, ...patch, updatedAt: new Date().toISOString() }) : x)) });
           return existing.id;
         }
         const id = uid();
-        setState({ venues: [...s.venues, fixCountry({ ...v, id })] });
+        setState({ venues: [...s.venues, fixCountry({ ...v, id, updatedAt: new Date().toISOString() })] });
         return id;
       },
 
       updateVenue(id, patch) {
-        setState((s) => ({ venues: s.venues.map((v) => (v.id === id ? fixCountry({ ...v, ...patch }) : v)) }));
+        setState((s) => ({ venues: s.venues.map((v) => (v.id === id ? fixCountry({ ...v, ...patch, updatedAt: new Date().toISOString() }) : v)) }));
       },
 
       mergeVenue(from, into) {
         setState((s) => {
-          const events = s.events.map((e) => (e.venueId === from ? { ...e, venueId: into } : e));
+          const now = new Date().toISOString();
+          const events = s.events.map((e) => (e.venueId === from ? { ...e, venueId: into, updatedAt: now } : e));
           return { events, venues: prune(events, s.venues.filter((v) => v.id !== from)) };
         });
       },
 
       setSettings(p) {
-        setState((s) => ({ settings: { ...s.settings, ...p } }));
+        setState((s) => {
+          const travels = Object.keys(p).some((k) => !LOCAL_KEYS.has(k) && JSON.stringify(p[k as keyof Settings]) !== JSON.stringify(s.settings[k as keyof Settings]));
+          return { settings: { ...s.settings, ...p, ...(travels ? { sharedAt: new Date().toISOString() } : {}) } };
+        });
       },
 
       importBackup(raw) {
         const d = fromBackup(raw, deviceSettings(getState().settings));
-        setState({ events: d.events, venues: d.venues, settings: d.settings });
+        // Restoring or importing on purpose: this version replaces what's on your other devices too.
+        const now = new Date().toISOString();
+        setState({ events: d.events, venues: d.venues, settings: { ...d.settings, sharedAt: now }, deleted: d.deleted ?? {}, syncEpoch: now });
       },
 
       loadSample() {
@@ -185,14 +199,18 @@ export const useStore = create<Store>()(
       },
 
       resetAll() {
-        setState((s) => ({ ...emptyData(), settings: { ...deviceSettings(s.settings) } }));
+        // Sync would bring everything straight back from GitHub, so it pauses until you turn it on again.
+        setState((s) => {
+          const d = deviceSettings(s.settings);
+          return { ...emptyData(), deleted: {}, syncEpoch: undefined, settings: { ...d, ...(d.githubBackup ? { githubBackup: { ...d.githubBackup, enabled: false } } : {}) } };
+        });
       },
     }),
     {
       name: 'encore',
       version: SCHEMA_VERSION,
       storage: createJSONStorage(() => idbStorage),
-      partialize: (s) => ({ events: s.events, venues: s.venues, settings: s.settings }),
+      partialize: (s) => ({ events: s.events, venues: s.venues, settings: s.settings, deleted: s.deleted, syncEpoch: s.syncEpoch }),
       migrate: (persisted, version) => migrate(version, persisted),
       onRehydrateStorage: () => () => {
         // Tidy countries saved as bare codes ("DE") or without a code, so flags and counts work.

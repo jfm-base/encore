@@ -40,6 +40,8 @@ export interface Venue {
   /** True when the coordinates are only the city's (e.g. from setlist.fm), not the building's. */
   approx?: boolean;
   setlistfmId?: string;
+  /** Last change on any device, for sync (absent on venues from before sync). */
+  updatedAt?: string;
 }
 
 export type PerformerRole = 'headliner' | 'support' | 'guest';
@@ -219,12 +221,16 @@ export interface GitHubBackupConfig {
   lastBackupAt?: string;
   lastHash?: string;
   lastError?: string;
+  /** Last time this device pulled and merged the backup. */
+  lastSyncAt?: string;
 }
 
 export type MapStyle = 'minimal' | 'detailed';
 export type Theme = 'system' | 'light' | 'dark';
 
 export interface Settings {
+  /** When a setting that travels between devices last changed, so sync keeps the newer ones. */
+  sharedAt?: string;
   /** Device-only */
   githubBackup?: GitHubBackupConfig;
   backupPassphrase?: string;
@@ -252,6 +258,10 @@ export interface AppData {
   events: LiveEvent[];
   venues: Venue[];
   settings: Settings;
+  /** Deleted event ids and when, so a delete reaches your other devices instead of being undone by them. */
+  deleted?: Record<string, string>;
+  /** Set when you restore or import a backup: that version replaces what's on every device. */
+  syncEpoch?: string;
 }
 
 export const emptyData = (): AppData => ({ events: [], venues: [], settings: {} });

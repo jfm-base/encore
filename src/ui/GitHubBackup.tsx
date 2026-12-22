@@ -3,6 +3,7 @@ import { formatDate, timeAgo } from '../core/dates';
 import { checkRepo, listBackups, parseRepo, tokenExpiry, type RemoteBackup } from '../core/github';
 import { backupToGitHub, hasRealData, restoreFromGitHub } from '../state/backup';
 import { useStore } from '../state/store';
+import { isSampleId } from '../core/sample';
 import { Sheet, Toggle, askPassphrase, toast } from './common';
 
 export function GitHubBackupCard() {
@@ -32,15 +33,11 @@ export function GitHubBackupCard() {
       setSettings({ githubBackup: { ...cfg, ...parsed, token: tok, enabled: true, defaultBranch: r.defaultBranch, tokenExpiresAt: expires || (token.trim() ? undefined : cfg?.tokenExpiresAt), lastError: undefined } });
       setToken('');
       setShowHelp(false);
-      // A new or reinstalled app has nothing yet: never upload that over a real backup. Offer to restore instead.
-      if (!hasRealData()) {
-        const found = await listBackups(useStore.getState().settings.githubBackup!).catch(() => [] as RemoteBackup[]);
-        if (found.length) { toast('Connected. Choose a backup to restore'); setList(found); return; }
-        toast('Connected. Backups start once you add an event');
-        return;
-      }
-      await backupToGitHub(true);
-      toast('Connected. First backup saved to GitHub');
+      // A new device: sync brings in your events from the latest backup (it never uploads an empty app).
+      const had = hasRealData();
+      await backupToGitHub(!had ? false : true);
+      const n = useStore.getState().events.filter((e) => !isSampleId(e.id)).length;
+      toast(had ? 'Connected. Synced with GitHub' : n ? `Connected. ${n} events synced from GitHub` : 'Connected. Backups start once you add an event');
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -50,8 +47,7 @@ export function GitHubBackupCard() {
 
   const backupNow = async () => {
     setBusy('backup');
-    if (!hasRealData()) { setBusy(null); toast('Nothing to back up yet. Restore a backup first, or add an event.'); return; }
-    try { await backupToGitHub(true); toast('Backed up to GitHub'); }
+    try { const r = await backupToGitHub(); toast(r === 'disabled' ? 'Sync is paused. Turn it on first.' : 'Synced with GitHub'); }
     catch (e) { toast((e as Error).message); }
     finally { setBusy(null); }
   };
@@ -69,7 +65,7 @@ export function GitHubBackupCard() {
       <div className="card">
         <div className="toggle-row" style={{ borderTop: 0 }}>
           <div style={{ minWidth: 0 }}>
-            <div>Automatic GitHub backup</div>
+            <div>GitHub backup and sync</div>
             <div className="muted" style={{ fontSize: 13, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis' }}>{cfg.owner}/{cfg.repo}</div>
           </div>
           <Toggle label="Automatic GitHub backup" on={cfg.enabled} onChange={(v) => setSettings({ githubBackup: { ...cfg, enabled: v } })} />
@@ -78,12 +74,12 @@ export function GitHubBackupCard() {
           {cfg.lastError
             ? <div className="banner err" style={{ marginBottom: 12 }}>{cfg.lastError}</div>
             : <p className="hint" style={{ margin: '0 2px 12px' }}>
-                {cfg.enabled ? 'Saves automatically when you open the app and shortly after each change. ' : 'Paused. '}
-                Last backup: <b>{timeAgo(cfg.lastBackupAt)}</b>.
+                {cfg.enabled ? 'Keeps this device and your others (phone, computer) in step: it syncs when you open the app, every few minutes while it\'s open, and shortly after each change. ' : 'Paused. '}
+                Last synced: <b>{timeAgo(cfg.lastSyncAt ?? cfg.lastBackupAt)}</b>.
               </p>}
           <TokenExpiryLine expiresAt={cfg.tokenExpiresAt} onSet={(d) => { setExpires(d); setSettings({ githubBackup: { ...cfg, tokenExpiresAt: d || undefined } }); }} />
           <div className="btn-row">
-            <button className="btn primary" onClick={backupNow} disabled={!!busy}>{busy === 'backup' ? 'Saving…' : 'Back up now'}</button>
+            <button className="btn primary" onClick={backupNow} disabled={!!busy}>{busy === 'backup' ? 'Syncing…' : 'Sync now'}</button>
             <button className="btn" onClick={openRestore} disabled={!!busy}>{busy === 'list' ? 'Loading…' : 'Restore…'}</button>
           </div>
           <details style={{ marginTop: 12 }}>
@@ -167,7 +163,7 @@ function RestoreSheet({ list, onClose }: { list: RemoteBackup[]; onClose: () => 
       {list.length === 0 && <p className="muted" style={{ textAlign: 'center' }}>No backups found in this repository yet.</p>}
       {list.length > 0 && (
         <>
-          <p className="hint" style={{ margin: '0 4px 12px' }}>Restoring replaces everything in the app with the chosen backup.</p>
+          <p className="hint" style={{ margin: '0 4px 12px' }}>Restoring replaces everything in the app with the chosen backup, on this device and (once they sync) your other devices.</p>
           <div className="card">
             {list.map((b, i) => (
               <button key={b.path} className="row" style={{ borderTop: i ? undefined : 0, background: picked?.path === b.path ? 'var(--card-2)' : undefined }} onClick={() => setPicked(b)}>

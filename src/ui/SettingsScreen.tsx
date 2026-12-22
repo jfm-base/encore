@@ -217,7 +217,7 @@ function DataCard() {
       <button className="btn danger block" style={{ marginTop: 8 }} onClick={() => {
         if (!confirmErase) { setConfirmErase(true); return; }
         useStore.getState().resetAll(); setConfirmErase(false); toast('All events erased from this device');
-      }}>{confirmErase ? 'Tap again to erase all events (GitHub backups are kept)' : 'Erase all events'}</button>
+      }}>{confirmErase ? 'Tap again to erase all events (GitHub backups are kept, and sync pauses)' : 'Erase all events'}</button>
     </div>
   );
 }

@@ -84,13 +84,28 @@ Settings → Backup. You need a **private** repository and a fine-grained token 
 **Contents**, **Actions** and **Workflows** set to *Read and write* (only Contents is needed for
 backups; the other two let the app install and start the setlist lookup job).
 
-On iPhone, a Home Screen app keeps its data to itself: removing the icon erases it, including the
-GitHub connection. To get it back, add the app again, connect the same repository and token (or
-a new token), and pick the latest backup from the list it offers. An empty or sample-only app
-never uploads, so connecting can't overwrite your backup.
+### Sync between devices
 
-The app writes `encore/backups/YYYY-MM-DD.json` on launch, ~20 seconds after each change and when
-it goes to the background, if anything changed. Everything lives under `encore/`, so an existing
+The same backup keeps your phone and a computer (or any browser at the app's address) in step.
+Connect each device to the same repository; a new device pulls your events in as it connects.
+Each sync downloads the latest backup, merges it with the device's data and uploads the result
+if the backup is missing anything. It runs on launch, when you return to the app, every five
+minutes while it's open, ~20 seconds after a change and when the app goes to the background.
+
+- Events and venues merge one by one; when both devices changed the same one, the newer edit wins.
+- Deleted events are remembered, so a delete reaches the other device (unless it was edited there later).
+- The same venue added on both devices becomes one.
+- Restoring or importing a backup replaces the data on every device, not just this one.
+- Settings that travel (currency, home, …) follow the device that changed them last; the theme,
+  token and passphrase stay on each device. An encrypted backup needs the passphrase on each device.
+- **Erase all events** pauses sync on that device, so the data doesn't come straight back.
+
+On iPhone, a Home Screen app keeps its data to itself: removing the icon erases it, including the
+GitHub connection. To get it back, add the app again and connect the same repository and token
+(or a new token): sync brings your events back. An empty or sample-only app never uploads.
+
+The app writes `encore/backups/YYYY-MM-DD.json` (the newest file, so earlier days stay as they were).
+Everything lives under `encore/`, so an existing
 private backup repository (e.g. the Net Worth one) can be shared.
 
 ## Setlists: the lookup job

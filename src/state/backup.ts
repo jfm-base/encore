@@ -1,7 +1,8 @@
 import { today } from '../core/dates';
-import { BACKUP_DIR, GitHubError, checkRepo, contentHash, downloadFile, putFile } from '../core/github';
+import { BACKUP_DIR, GitHubError, checkRepo, downloadFile, listBackups, putFile } from '../core/github';
 import { decryptText, encryptText, isEncrypted, WrongPassphrase } from '../core/crypto';
-import { toBackup } from '../core/io';
+import { fromBackup, toBackup } from '../core/io';
+import { mergeData, syncHash } from '../core/sync';
 import { isSampleId } from '../core/sample';
 import type { AppData, GitHubBackupConfig } from '../core/types';
 import { selectData, useStore } from './store';
@@ -11,12 +12,6 @@ export const hasRealData = () => useStore.getState().events.some((e) => !isSampl
 
 export type BackupOutcome = 'uploaded' | 'unchanged' | 'disabled';
 
-const dataHash = () => {
-  const d = selectData(useStore.getState());
-  // Turning encryption on or off (or changing the passphrase) counts as a change.
-  const { githubBackup: _g, backupPassphrase: p, theme: _t, ...shared } = d.settings;
-  return contentHash(JSON.stringify([d.events, d.venues, shared, p ? contentHash(p) : '']));
-};
 
 /** The backup file's text: encrypted when a backup passphrase is set on this device. */
 export async function backupText(data: AppData, pretty = false): Promise<string> {
@@ -61,27 +56,51 @@ const patchConfig = (p: Partial<GitHubBackupConfig>) => {
 };
 
 /**
- * Upload today's backup to the configured private repo, if the data changed since
- * the last upload (or `force`). Refuses to write to a public repository.
+ * Sync with GitHub: pull the latest backup (whichever device wrote it), merge it
+ * with what's here, and upload the result if the backup is missing anything.
+ * Never uploads an empty or sample-only app, a backup it couldn't read (it would
+ * lose the other device's changes), or to a public repository.
  */
 export function backupToGitHub(force = false): Promise<BackupOutcome> {
   if (inFlight) return inFlight;
   inFlight = (async (): Promise<BackupOutcome> => {
     const cfg = useStore.getState().settings.githubBackup;
     if (!cfg?.enabled || !cfg.token) return 'disabled';
-    const data = selectData(useStore.getState());
-    const hash = dataHash();
-    if (!force && hash === cfg.lastHash) return 'unchanged';
-    // Never let an erased, empty or sample-data app overwrite a real backup, even when asked to.
-    if (!hasRealData()) return 'unchanged';
     try {
       const repo = await checkRepo(cfg);
       if (!repo.private) throw new GitHubError(`${repo.fullName} is public. Backups are paused so your data isn't exposed. Make the repository private to resume.`);
       if (!repo.canWrite) throw new GitHubError('The token can read but not write. Give it "Contents: Read and write".');
-      const date = today();
-      await putFile(cfg, `${BACKUP_DIR}/${date}.json`, await backupText(data, true), `Backup ${date}`);
+
+      const latest = (await listBackups(cfg))[0];
+      let remote: AppData | null = null;
+      if (latest) {
+        const parsed = await openBackupText(await downloadFile(cfg, latest.path), async () => null);
+        if (parsed === null) throw new GitHubError('Your backup is encrypted with a passphrase this device doesn\'t have. Enter it under Settings → Encryption to sync.');
+        remote = fromBackup(parsed);
+      }
+
+      const local = selectData(useStore.getState());
+      const merged = remote ? mergeData(local, remote) : local;
+      const st = useStore.getState();
+      if (syncHash(merged) !== syncHash(local) || merged.events.length !== local.events.length) {
+        // Changes from your other device: take them in (a single update, so one re-render).
+        useStore.setState({ events: merged.events, venues: merged.venues, settings: { ...merged.settings, githubBackup: st.settings.githubBackup }, deleted: merged.deleted, syncEpoch: merged.syncEpoch });
+      }
+      // Your own events arrived: the sample events have done their job.
+      if (hasRealData() && useStore.getState().settings.sample) useStore.getState().clearSample();
+
       const now = new Date().toISOString();
-      patchConfig({ lastBackupAt: now, lastHash: hash, lastError: undefined, defaultBranch: repo.defaultBranch });
+      const hash = syncHash(selectData(useStore.getState()));
+      if (!hasRealData()) { patchConfig({ lastSyncAt: now, lastError: undefined }); return 'unchanged'; }
+      if (!force && remote && hash === syncHash(remote)) {
+        patchConfig({ lastSyncAt: now, lastHash: hash, lastError: undefined, defaultBranch: repo.defaultBranch });
+        return 'unchanged';
+      }
+      // Write to the newest file, even if it's dated "tomorrow" by a device in another time zone,
+      // so every device reads the same one.
+      const date = latest && latest.date > today() ? latest.date : today();
+      await putFile(cfg, `${BACKUP_DIR}/${date}.json`, await backupText(selectData(useStore.getState()), true), `Backup ${date}`);
+      patchConfig({ lastBackupAt: now, lastSyncAt: now, lastHash: hash, lastError: undefined, defaultBranch: repo.defaultBranch });
       return 'uploaded';
     } catch (e) {
       patchConfig({ lastError: (e as Error).message });
@@ -98,7 +117,7 @@ export async function restoreFromGitHub(path: string, ask: (wrong: boolean) => P
   const parsed = await openBackupText(await downloadFile(cfg, path), ask);
   if (parsed === null) return false;
   useStore.getState().importBackup(parsed);
-  // The restored data is what's in the repo now; no need to upload it again.
-  patchConfig({ lastHash: dataHash() });
+  // The restored version becomes the latest backup, so your other devices switch to it too.
+  await backupToGitHub(true);
   return true;
 }

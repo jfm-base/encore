@@ -21,7 +21,7 @@ export interface BackupFile {
   data: Omit<AppData, 'settings'> & { settings: Omit<Settings, DeviceKey> };
 }
 
-const shared = (s: Settings): Omit<Settings, DeviceKey> => {
+export const shared = (s: Settings): Omit<Settings, DeviceKey> => {
   const { githubBackup: _g, backupPassphrase: _b, theme: _t, ...rest } = s;
   return rest;
 };
@@ -30,7 +30,11 @@ export const toBackup = (data: AppData): BackupFile => ({
   app: APP_ID,
   schemaVersion: SCHEMA_VERSION,
   exportedAt: new Date().toISOString(),
-  data: { events: data.events, venues: data.venues, settings: shared(data.settings) },
+  data: {
+    events: data.events, venues: data.venues, settings: shared(data.settings),
+    ...(data.deleted && Object.keys(data.deleted).length ? { deleted: data.deleted } : {}),
+    ...(data.syncEpoch ? { syncEpoch: data.syncEpoch } : {}),
+  },
 });
 
 export class ImportError extends Error {}
