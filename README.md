@@ -75,14 +75,6 @@ Passport → **Your year in review** shows the year's events, artists new to you
 
 Passport → **Checklists** tracks the MLB, NFL, NBA, NHL and Premier League (2025–26 clubs) grounds, plus this season's F1 circuits from the calendar. A ground counts once you've been to any event there, matched by name (including former names) or by your venue's position. The map shows the ones still to go in grey.
 
-### Tour alerts
-
-**Settings → Tour alerts** (or the banner on Events) checks Ticketmaster for upcoming shows by the artists you've seen. It keeps the ones within a distance of home and of the cities you've been to twice. Tickets, **Add** (puts it in your events) and **Mute** are on each date. After the first check, it checks again by itself every few days when you open the app. Setup:
-
-1. Get a free key: sign up at [developer.ticketmaster.com](https://developer.ticketmaster.com), open **My Apps** and copy the **Consumer Key**.
-2. In the backup repository, add it as the Actions secret `TICKETMASTER_API_KEY` (Settings → Secrets and variables → Actions).
-3. In the app, **Settings → Setlists & box scores → Update it**, so the lookup job knows Ticketmaster (job v3). The job adds the key itself and removes it from anything it saves.
-
 ## Data and privacy
 
 Everything is stored on the device in IndexedDB; the app has no server of its own. The GitHub token

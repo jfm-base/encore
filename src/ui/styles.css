@@ -510,16 +510,6 @@ a.chip { text-decoration: none; color: inherit; }
 .tick svg { width: 16px; height: 16px; }
 .rank-bar.big { height: 8px; margin-top: 10px; }
 
-/* Tour dates */
-.tour-banner { display: flex; align-items: center; gap: 10px; padding: 13px 16px; margin: 12px 0 0; border-radius: 16px; background: color-mix(in srgb, #ff4f8b 14%, var(--card)); text-decoration: none; color: inherit; font-size: 15px; }
-.tour-banner > svg:first-child { width: 20px; height: 20px; color: #ff4f8b; flex: none; }
-.tour-banner > span { flex: 1; }
-.tour-row { display: flex; gap: 10px; padding: 13px 16px; border-top: 1px solid var(--hair); align-items: center; }
-.tour-row .main { flex: 1; min-width: 0; }
-.tour-row .title { font-weight: 600; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.tour-row .subtitle { font-size: 13px; color: var(--text-2); }
-.tour-actions { display: flex; flex-direction: column; gap: 6px; align-items: stretch; flex: none; }
-.tour-actions .btn { text-decoration: none; text-align: center; justify-content: center; display: inline-flex; align-items: center; }
 .tag-new, .tag-going { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; }
 .tag-new { background: #ff4f8b; color: #fff; }
 .tag-going { background: color-mix(in srgb, #2fd27a 22%, var(--card)); color: inherit; }

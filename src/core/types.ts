@@ -243,14 +243,8 @@ export interface Settings {
   currency?: string;
   mapStyle?: MapStyle;
   homeName?: string;
-  /** Where you live: for distance travelled and for tour dates near you. */
+  /** Where you live: for distance travelled. */
   home?: HomePlace;
-  /** Tour alerts: how far from home (and the cities you go to) a show can be, in km. */
-  alertRadiusKm?: number;
-  /** Check for tour dates by itself every few days (turned on after the first check works). */
-  tourAlerts?: boolean;
-  /** Artists you don't want tour alerts for (normalized names). */
-  alertMuted?: string[];
   sample?: boolean;
 }
 

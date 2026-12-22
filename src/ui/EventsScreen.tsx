@@ -14,7 +14,6 @@ import { Icon } from './icons';
 import { WorldMap } from './WorldMap';
 import { pins } from '../core/stats';
 import { soon } from '../core/upcoming';
-import { TourBanner } from './ToursScreen';
 
 /** Text a search can match: names, venue, city, songs, teams, companions, notes. */
 const haystack = (e: LiveEvent, v?: Venue) => [
@@ -66,7 +65,6 @@ export function EventsScreen({ query }: { query?: string }) {
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Artist, team, venue, song, friend…" type="search" />
       </div>
       <KindChips value={kind} onChange={setKind} counts={counts} />
-      {!q && <TourBanner />}
       {q && <p className="hint" style={{ margin: '10px 4px 0' }}>{plural(list.length, 'event')} match “{q}”</p>}
       {upcoming.length > 0 && (
         <>
