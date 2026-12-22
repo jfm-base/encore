@@ -564,7 +564,8 @@ function BoxScoreCard({ b, rooting }: { b: BoxScore; rooting?: 'home' | 'away' }
 function PhotosCard({ e }: { e: LiveEvent }) {
   const [setup, setSetup] = useState(false);
   const w = photoWindow(e);
-  const run = () => { photosShortcutReady(true); location.href = photosShortcutUrl(e); };
+  const venue = useStore((st) => st.venues.find((v) => v.id === e.venueId));
+  const run = () => { photosShortcutReady(true); location.href = photosShortcutUrl(e, venue); };
   const span = `${formatDate(w.start.slice(0, 10))}, ${formatTime(w.start.slice(11, 16))} to ${w.end.slice(0, 10) === w.start.slice(0, 10) ? '' : `${formatDate(w.end.slice(0, 10))}, `}${formatTime(w.end.slice(11, 16))}`;
   return (
     <div className="card photos-card">

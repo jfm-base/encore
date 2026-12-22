@@ -114,10 +114,15 @@ export function photoWindow(e: Pick<LiveEvent, 'date' | 'endDate' | 'time' | 'do
   return { start, end: `${addDays(e.endDate ?? e.date, 1)}T03:00:00` };
 }
 
-/** Runs the Photos Shortcut with the event's window (and its name, for the Shortcut to show). */
-export function photosShortcutUrl(e: LiveEvent): string {
+/**
+ * Runs the Photos Shortcut with the event's window (and its name, for the Shortcut to show).
+ * The window is in the venue's time; the Shortcut reads times in the phone's time zone,
+ * so they're converted first (a show in Frankfurt at 8 PM, looked up from New York, is 2 PM).
+ */
+export function photosShortcutUrl(e: LiveEvent, v?: Pick<Venue, 'lat' | 'lng' | 'countryCode'>): string {
   const w = photoWindow(e);
-  const text = JSON.stringify({ start: spoken(w.start), end: spoken(w.end), title: eventTitle(e) });
+  const here = (local: string) => spoken(toPhoneTime(local, v));
+  const text = JSON.stringify({ start: here(w.start), end: here(w.end), title: eventTitle(e) });
   return `shortcuts://run-shortcut?name=${encodeURIComponent(PHOTOS_SHORTCUT)}&input=text&text=${encodeURIComponent(text)}`;
 }
 
@@ -128,4 +133,45 @@ export function spoken(local: string): string {
   const [y, mo, da] = d.split('-').map(Number);
   const [h, mi] = t.split(':').map(Number);
   return `${MONTHS[mo - 1]} ${da}, ${y} at ${h % 12 || 12}:${String(mi).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+/** Standard (winter) UTC offsets, in hours, for countries where longitude would guess wrong. */
+const ZONE: Record<string, number> = {
+  GB: 0, IE: 0, PT: 0, IS: 0,
+  DE: 1, FR: 1, ES: 1, IT: 1, NL: 1, BE: 1, LU: 1, AT: 1, CH: 1, PL: 1, CZ: 1, SK: 1, HU: 1, DK: 1, NO: 1, SE: 1, SI: 1, HR: 1, RS: 1, MC: 1,
+  FI: 2, EE: 2, LV: 2, LT: 2, GR: 2, RO: 2, BG: 2, UA: 2, CY: 2, IL: 2,
+  TR: 3, AE: 4, IN: 5.5, SG: 8, HK: 8, CN: 8, TW: 8, JP: 9, KR: 9,
+};
+/** Countries with summer time in the northern summer (an hour ahead, roughly April to October). */
+const NORTH_DST = new Set(['GB', 'IE', 'PT', 'DE', 'FR', 'ES', 'IT', 'NL', 'BE', 'LU', 'AT', 'CH', 'PL', 'CZ', 'SK', 'HU', 'DK', 'NO', 'SE', 'SI', 'HR', 'RS', 'MC',
+  'FI', 'EE', 'LV', 'LT', 'GR', 'RO', 'BG', 'UA', 'CY', 'IL', 'US', 'CA', 'MX']);
+
+/**
+ * The venue's offset from UTC on a date, in hours: from the country where it's
+ * known, else from the longitude (an hour per 15°; right for the US and Canada).
+ * An estimate, good to an hour or so, which the window's three-hour margin covers.
+ */
+export function venueOffset(v: Pick<Venue, 'lat' | 'lng' | 'countryCode'> | undefined, date: ISODate): number | undefined {
+  const cc = v?.countryCode?.toUpperCase();
+  let off = cc && cc in ZONE ? ZONE[cc] : v?.lng !== undefined ? Math.round(v.lng / 15) : undefined;
+  if (off === undefined) return undefined;
+  const month = Number(date.slice(5, 7));
+  const north = cc ? NORTH_DST.has(cc) : (v?.lat ?? 0) > 25 && (v?.lng ?? 0) < -50; // North America without a country
+  if (north && month >= 4 && month <= 10 && !(cc === 'US' && v?.lng !== undefined && v.lng < -109 && v.lng > -115 && (v.lat ?? 0) < 37)) off += 1; // Arizona stays put
+  return off;
+}
+
+/** A venue-local time ("2026-11-22T17:00:00") as the same moment in the phone's time zone. */
+export function toPhoneTime(local: string, v?: Pick<Venue, 'lat' | 'lng' | 'countryCode'>, phoneOffsetMin?: (utc: Date) => number): string {
+  const off = venueOffset(v, local.slice(0, 10));
+  if (off === undefined) return local;
+  const [d, t] = local.split('T');
+  const [y, mo, da] = d.split('-').map(Number);
+  const [h, mi] = t.split(':').map(Number);
+  const utc = new Date(Date.UTC(y, mo - 1, da, h, mi) - off * 3600_000);
+  // The phone's own offset at that moment (getTimezoneOffset is minutes behind UTC).
+  const phone = phoneOffsetMin ? phoneOffsetMin(utc) : -utc.getTimezoneOffset();
+  const p = new Date(utc.getTime() + phone * 60_000);
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  return `${p.getUTCFullYear()}-${p2(p.getUTCMonth() + 1)}-${p2(p.getUTCDate())}T${p2(p.getUTCHours())}:${p2(p.getUTCMinutes())}:00`;
 }

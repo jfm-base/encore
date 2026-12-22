@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countdown, googleCalendarUrl, icsFor, photoWindow, photosShortcutUrl, schedule, soon } from './upcoming';
+import { countdown, googleCalendarUrl, icsFor, photoWindow, photosShortcutUrl, schedule, soon, toPhoneTime, venueOffset } from './upcoming';
 import type { LiveEvent } from './types';
 
 const e: LiveEvent = {
@@ -61,5 +61,25 @@ describe('photos from that night', () => {
     const u = photosShortcutUrl({ ...base, id: 'x', kind: 'concert', title: '', time: '19:00', performers: [{ name: 'Deftones', role: 'headliner' }], seat: {}, ticket: {}, companions: [], createdAt: '', updatedAt: '' } as LiveEvent);
     expect(u.startsWith('shortcuts://run-shortcut?name=Encore%20Photos&input=text&text=')).toBe(true);
     expect(JSON.parse(decodeURIComponent(u.split('text=')[1]))).toEqual({ start: 'June 6, 2024 at 4:00 PM', end: 'June 7, 2024 at 3:00 AM', title: 'Deftones' });
+  });
+});
+
+describe('photos across time zones', () => {
+  const frankfurt = { countryCode: 'DE', lat: 50.11, lng: 8.65 };
+  const charlotte = { countryCode: 'US', lat: 35.22, lng: -80.84 };
+  const ny = (d: Date) => (d.getUTCMonth() >= 3 && d.getUTCMonth() <= 9 ? -240 : -300);
+  const berlin = (d: Date) => (d.getUTCMonth() >= 3 && d.getUTCMonth() <= 9 ? 120 : 60);
+  it('turns the venue time into the phone time', () => {
+    expect(toPhoneTime('2026-11-22T17:00:00', frankfurt, ny)).toBe('2026-11-22T11:00:00');
+    expect(toPhoneTime('2026-11-22T17:00:00', frankfurt, berlin)).toBe('2026-11-22T17:00:00');
+    expect(toPhoneTime('2027-06-06T16:00:00', charlotte, berlin)).toBe('2027-06-06T22:00:00');
+    expect(toPhoneTime('2027-06-06T23:00:00', charlotte, berlin)).toBe('2027-06-07T05:00:00');
+  });
+  it('estimates offsets, and leaves unknown places alone', () => {
+    expect(venueOffset({ lng: -118.24, lat: 34.05 }, '2024-07-01')).toBe(-7); // LA in summer
+    expect(venueOffset({ countryCode: 'US', lng: -112.07, lat: 33.45 }, '2024-07-01')).toBe(-7); // Phoenix: no summer time
+    expect(venueOffset({ countryCode: 'GB' }, '2024-01-10')).toBe(0);
+    expect(venueOffset(undefined, '2024-01-10')).toBeUndefined();
+    expect(toPhoneTime('2024-01-10T20:00:00', undefined, ny)).toBe('2024-01-10T20:00:00');
   });
 });
