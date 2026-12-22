@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countdown, googleCalendarUrl, icsFor, schedule, soon } from './upcoming';
+import { countdown, googleCalendarUrl, icsFor, photoWindow, photosShortcutUrl, schedule, soon } from './upcoming';
 import type { LiveEvent } from './types';
 
 const e: LiveEvent = {
@@ -45,5 +45,21 @@ describe('google calendar link', () => {
     expect(u.searchParams.get('text')).toBe('Deftones');
     expect(u.searchParams.get('location')).toBe('Truliant Amphitheater, Charlotte');
     expect(u.searchParams.get('details')).toContain('Section 12, Row E');
+  });
+});
+
+describe('photos from that night', () => {
+  const base = { date: '2024-06-06', performers: [] } as never as LiveEvent;
+  it('covers the evening and past midnight', () => {
+    expect(photoWindow({ ...base, time: '19:00' })).toEqual({ start: '2024-06-06T16:00:00', end: '2024-06-07T03:00:00' });
+    expect(photoWindow({ ...base, time: '19:00', doors: '18:00' }).start).toBe('2024-06-06T15:00:00');
+    expect(photoWindow({ ...base, time: '01:30' }).start).toBe('2024-06-06T00:00:00');
+    expect(photoWindow(base)).toEqual({ start: '2024-06-06T08:00:00', end: '2024-06-07T03:00:00' });
+    expect(photoWindow({ ...base, endDate: '2024-06-09', time: '12:00' })).toEqual({ start: '2024-06-06T08:00:00', end: '2024-06-10T03:00:00' });
+  });
+  it('runs the Shortcut by name with the window', () => {
+    const u = photosShortcutUrl({ ...base, id: 'x', kind: 'concert', title: '', time: '19:00', performers: [{ name: 'Deftones', role: 'headliner' }], seat: {}, ticket: {}, companions: [], createdAt: '', updatedAt: '' } as LiveEvent);
+    expect(u.startsWith('shortcuts://run-shortcut?name=Encore%20Photos&input=text&text=')).toBe(true);
+    expect(JSON.parse(decodeURIComponent(u.split('text=')[1]))).toEqual({ start: '2024-06-06 16:00:00', end: '2024-06-07 03:00:00', title: 'Deftones' });
   });
 });

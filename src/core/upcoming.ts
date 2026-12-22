@@ -93,3 +93,30 @@ export function icsFor(e: LiveEvent, v?: Venue, now = new Date()): string {
   lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(eventTitle(e))}`, 'TRIGGER:-PT3H', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR');
   return lines.map(fold).join('\r\n') + '\r\n';
 }
+
+/** The name the Photos Shortcut must have (Encore runs it by name). */
+export const PHOTOS_SHORTCUT = 'Encore Photos';
+
+/**
+ * The time window to look for an event's photos in, as local times
+ * ("2027-06-06T16:00:00"): from three hours before doors or the start (to catch
+ * the pre-show) until 3 AM the next morning; from 8 AM when there's no time;
+ * a festival's days all together.
+ */
+export function photoWindow(e: Pick<LiveEvent, 'date' | 'endDate' | 'time' | 'doors' | 'performers'>): { start: string; end: string } {
+  const first = e.doors ?? e.performers.map((p) => p.time).filter(Boolean).sort()[0] ?? e.time;
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  let start = `${e.date}T08:00:00`;
+  if (first && !e.endDate) {
+    const [h, m] = first.split(':').map(Number);
+    start = `${e.date}T${p2(Math.max(0, h - 3))}:${p2(h >= 3 ? m : 0)}:00`;
+  }
+  return { start, end: `${addDays(e.endDate ?? e.date, 1)}T03:00:00` };
+}
+
+/** Runs the Photos Shortcut with the event's window (and its name, for the Shortcut to show). */
+export function photosShortcutUrl(e: LiveEvent): string {
+  const w = photoWindow(e);
+  const text = JSON.stringify({ start: w.start.replace('T', ' '), end: w.end.replace('T', ' '), title: eventTitle(e) });
+  return `shortcuts://run-shortcut?name=${encodeURIComponent(PHOTOS_SHORTCUT)}&input=text&text=${encodeURIComponent(text)}`;
+}

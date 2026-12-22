@@ -4,7 +4,8 @@ import { isRacing, leagueById, leagueLabel, outcome } from '../core/espn';
 import { isFavourite } from '../core/f1';
 import { artistHref } from '../core/artist';
 import { personHref } from '../core/people';
-import { countdown, directionsUrl, googleCalendarUrl, icsFor, schedule } from '../core/upcoming';
+import { countdown, directionsUrl, googleCalendarUrl, icsFor, photoWindow, photosShortcutUrl, schedule } from '../core/upcoming';
+import { PhotosShortcutSteps, photosShortcutReady } from './PhotosShortcut';
 import { flag, int, money } from '../core/format';
 import { parseManualSetlist, setLabel, setlistToText, songCount } from '../core/setlist';
 import { actDay, acts, eventDays, eventTitle, yourShare, type Act } from '../core/stats';
@@ -71,6 +72,7 @@ export function EventScreen({ id, day }: { id: string; day?: string }) {
       </div>
 
       {upcoming && <UpcomingCard e={e} />}
+      {!upcoming && isIOS() && <PhotosCard e={e} />}
 
       {e.kind === 'sports' && e.boxScore && (
         <div className="scoreboard card">
@@ -550,6 +552,30 @@ function BoxScoreCard({ b, rooting }: { b: BoxScore; rooting?: 'home' | 'away' }
       <div className="card-foot">
         <span className="faint">{b.attendance ? `Attendance ${int(b.attendance)} · ` : ''}ESPN, {formatDate(b.fetchedAt.slice(0, 10))}</span>
       </div>
+    </div>
+  );
+}
+
+/**
+ * "Photos from that night": runs the Encore Photos Shortcut with this event's
+ * time window; the Shortcut finds the photos and shows them. Photos never come
+ * into Encore. The first time, it shows how to make the Shortcut.
+ */
+function PhotosCard({ e }: { e: LiveEvent }) {
+  const [setup, setSetup] = useState(false);
+  const w = photoWindow(e);
+  const run = () => { photosShortcutReady(true); location.href = photosShortcutUrl(e); };
+  const span = `${formatDate(w.start.slice(0, 10))}, ${formatTime(w.start.slice(11, 16))} to ${w.end.slice(0, 10) === w.start.slice(0, 10) ? '' : `${formatDate(w.end.slice(0, 10))}, `}${formatTime(w.end.slice(11, 16))}`;
+  return (
+    <div className="card photos-card">
+      <button className="btn block" onClick={() => (photosShortcutReady() ? run() : setSetup(true))}><Icon.photos /> Photos from that night</button>
+      <p className="hint">Photos taken {span}. <button className="link" onClick={() => setSetup(true)}>Setup</button></p>
+      {setup && (
+        <Sheet title="Photos from that night" onClose={() => setSetup(false)}>
+          <PhotosShortcutSteps />
+          <button className="btn primary block" onClick={() => { setSetup(false); run(); }}>I've made it: show the photos</button>
+        </Sheet>
+      )}
     </div>
   );
 }

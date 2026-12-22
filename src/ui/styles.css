@@ -543,3 +543,10 @@ a.chip { text-decoration: none; color: inherit; }
 .cal-options { display: flex; flex-direction: column; gap: 10px; }
 .cal-options .hint { margin: -2px 4px 6px; }
 .cal-options a.btn { text-decoration: none; display: flex; justify-content: center; align-items: center; }
+
+/* Photos from that night */
+.photos-card { padding: 14px 16px; }
+.photos-card .btn svg { width: 19px; height: 19px; }
+.photos-card .hint { margin: 8px 2px 0; }
+.photos-steps .steps li { margin-bottom: 6px; }
+.photos-steps + .btn { margin-top: 6px; }
