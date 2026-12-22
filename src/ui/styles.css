@@ -526,3 +526,5 @@ a.chip { text-decoration: none; color: inherit; }
 .inline-select { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; font-weight: 600; }
 .steps { padding-left: 20px; line-height: 1.5; }
 .steps code { font-size: 12px; background: var(--card-2); padding: 1px 5px; border-radius: 5px; }
+
+.unlocated { margin: 4px 0 12px; padding-left: 18px; font-size: 14px; line-height: 1.6; }

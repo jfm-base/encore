@@ -291,6 +291,13 @@ export function EnrichSheet({ onClose }: { onClose: () => void }) {
       <div className="card card-pad enrich">
         <div className="enrich-head"><b>Venues on the map</b><span className="num">{places.length}</span></div>
         <p className="hint">{places.length ? 'Venues with no location, or only their city\'s. Looked up on OpenStreetMap, one a second.' : 'Every venue is on the map.'}</p>
+        {places.length > 0 && (
+          <ul className="unlocated">
+            {places.map((v) => (
+              <li key={v.id}><a className="link" href={`#/venue/${encodeURIComponent(v.id)}`}>{v.name}</a><span className="muted">{[v.city, v.country].filter(Boolean).join(', ') ? ` · ${[v.city, v.country].filter(Boolean).join(', ')}` : ''}{v.lat !== undefined ? ' · city only' : ''}</span></li>
+            ))}
+          </ul>
+        )}
         <button className="btn block" disabled={!!busy || !places.length} onClick={() => run('venues')}>{busy === 'venues' ? 'Locating…' : `Locate ${plural(places.length, 'venue')}`}</button>
         {result.venues && <p className="hint enrich-result">{result.venues}</p>}
       </div>
