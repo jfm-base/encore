@@ -57,6 +57,8 @@ export interface Performer {
   checked?: string;
   /** At a festival: the day you saw them. */
   day?: ISODate;
+  /** Set time, HH:MM. */
+  time?: string;
 }
 
 export interface Seat {
@@ -179,6 +181,8 @@ export interface LiveEvent {
   /** Last day, for multi-day festivals. */
   endDate?: ISODate;
   time?: string;
+  /** Doors open, HH:MM. */
+  doors?: string;
   venueId?: string;
   performers: Performer[];
   tour?: string;
@@ -231,8 +235,16 @@ export interface Settings {
   currency?: string;
   mapStyle?: MapStyle;
   homeName?: string;
+  /** Where you live: for distance travelled and for tour dates near you. */
+  home?: HomePlace;
+  /** Tour alerts: how far from home (and the cities you go to) a show can be, in km. */
+  alertRadiusKm?: number;
+  /** Artists you don't want tour alerts for (normalized names). */
+  alertMuted?: string[];
   sample?: boolean;
 }
+
+export interface HomePlace { label: string; lat: number; lng: number; countryCode?: string }
 
 export interface AppData {
   events: LiveEvent[];

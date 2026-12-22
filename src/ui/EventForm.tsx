@@ -119,6 +119,7 @@ export function EventForm({ existing, defaultKind, onClose, onSaved }: { existin
       } else delete out.boxScore;
     }
     if (e.kind !== 'festival') delete out.endDate;
+    if (e.kind === 'festival') delete out.doors;
     out.venueId = venue ? st.upsertVenue(venue) : undefined;
     const id = st.saveEvent(out);
     if (out.venueId) refineVenue(out.venueId);
@@ -229,6 +230,24 @@ export function EventForm({ existing, defaultKind, onClose, onSaved }: { existin
             ? <label className="field"><span className="lbl">Last day</span><input className="input" type="date" value={e.endDate ?? ''} min={e.date} onChange={(x) => set('endDate', x.target.value || undefined)} /></label>
             : <label className="field"><span className="lbl">Start time</span><input className="input" type="time" value={e.time ?? ''} onChange={(x) => set('time', x.target.value || undefined)} /></label>}
         </div>
+        {e.kind !== 'festival' && (
+          <div className="grid2">
+            <label className="field"><span className="lbl">Doors</span><input className="input" type="time" value={e.doors ?? ''} onChange={(x) => set('doors', x.target.value || undefined)} /></label>
+            <div />
+          </div>
+        )}
+        {e.kind !== 'sports' && e.kind !== 'festival' && e.performers.length > 0 && (
+          <div className="field"><span className="lbl">Set times</span>
+            <div className="card set-times">
+              {e.performers.map((p, i) => (
+                <label key={p.name} className="set-time-row">
+                  <span>{p.name}<span className="faint">{p.role === 'headliner' ? '' : ' · opener'}</span></span>
+                  <input className="input" type="time" value={p.time ?? ''} onChange={(x) => set('performers', e.performers.map((q, j) => (j === i ? { ...q, time: x.target.value || undefined } : q)))} />
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="field"><span className="lbl">Venue</span>
           <button type="button" className="input venue-btn" onClick={() => setSheet('venue')}>

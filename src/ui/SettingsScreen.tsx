@@ -6,6 +6,7 @@ import type { MapStyle, Theme } from '../core/types';
 import { backupText, openBackupText } from '../state/backup';
 import { installLookupJob, lookupJobState, type JobState, lookupScript, lookupWorkflow, SCRIPT_PATH, WORKFLOW_PATH } from '../state/lookup';
 import { useFxStore } from '../state/fx';
+import { searchPlaces, type Place } from '../core/geocode';
 import { selectData, useStore } from '../state/store';
 import { askPassphrase, Seg, Sheet, shareOrDownload, toast } from './common';
 import { EncryptionCard } from './Encryption';
@@ -41,6 +42,9 @@ export function SettingsScreen() {
             : 'Streets and labels from OpenFreeMap (OpenStreetMap data). Needs a connection; falls back to minimal offline.'}
         </p>
       </div>
+
+      <div className="section-title">Home</div>
+      <HomeCard />
 
       <div className="section-title">Currency</div>
       <CurrencyCard />
@@ -207,6 +211,52 @@ function DataCard() {
         if (!confirmErase) { setConfirmErase(true); return; }
         useStore.getState().resetAll(); setConfirmErase(false); toast('All events erased from this device');
       }}>{confirmErase ? 'Tap again to erase all events (GitHub backups are kept)' : 'Erase all events'}</button>
+    </div>
+  );
+}
+
+/** Where you live: for distance travelled and tour dates near you. */
+function HomeCard() {
+  const home = useStore((s) => s.settings.home);
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [hits, setHits] = useState<Place[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const search = async () => {
+    setBusy(true); setError('');
+    try { setHits(await searchPlaces(q.trim())); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="card card-pad">
+      <div className="toggle-row" style={{ borderTop: 0, padding: 0 }}>
+        <span>{home ? <><b>{home.label}</b></> : <span className="faint">Not set</span>}</span>
+        <button className="btn small" onClick={() => { setOpen(true); setQ(home?.label ?? ''); setHits(null); }}>{home ? 'Change' : 'Set home'}</button>
+      </div>
+      <p className="hint" style={{ margin: '10px 2px 0' }}>Your town or neighbourhood, not your address. It's used for the distance you've travelled to shows and for tour dates near you, and it's kept in your backup.</p>
+      {open && (
+        <Sheet title="Home" onClose={() => setOpen(false)}>
+          <form onSubmit={(e) => { e.preventDefault(); if (q.trim()) search(); }} className="search-row">
+            <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Town or city" autoFocus />
+            <button className="btn" disabled={busy || !q.trim()}>{busy ? '…' : 'Search'}</button>
+          </form>
+          {error && <p className="hint err">{error}</p>}
+          {hits && hits.length === 0 && <p className="muted">Nothing found.</p>}
+          {hits && hits.length > 0 && (
+            <div className="card" style={{ marginTop: 10 }}>
+              {hits.map((h, i) => (
+                <button key={i} className="row" style={{ borderTop: i ? undefined : 0 }} onClick={() => {
+                  useStore.getState().setSettings({ home: { label: [h.name, h.city !== h.name ? h.city : undefined, h.country].filter(Boolean).join(', '), lat: Math.round(h.lat! * 100) / 100, lng: Math.round(h.lng! * 100) / 100, ...(h.countryCode ? { countryCode: h.countryCode } : {}) } });
+                  setOpen(false); toast('Home set');
+                }} disabled={h.lat === undefined}>
+                  <div className="main"><div className="title">{h.name}</div><div className="subtitle">{h.label}</div></div>
+                </button>
+              ))}
+            </div>
+          )}
+          {home && <button className="btn block" style={{ marginTop: 12 }} onClick={() => { useStore.getState().setSettings({ home: undefined }); setOpen(false); }}>Clear home</button>}
+        </Sheet>
+      )}
     </div>
   );
 }

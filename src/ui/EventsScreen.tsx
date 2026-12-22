@@ -11,6 +11,7 @@ import { VenuePicker } from './Finders';
 import { Icon } from './icons';
 import { WorldMap } from './WorldMap';
 import { pins } from '../core/stats';
+import { soon } from '../core/upcoming';
 
 /** Text a search can match: names, venue, city, songs, teams, companions, notes. */
 const haystack = (e: LiveEvent, v?: Venue) => [
@@ -66,7 +67,7 @@ export function EventsScreen({ query }: { query?: string }) {
       {upcoming.length > 0 && (
         <>
           <div className="section-title">Upcoming</div>
-          <div className="card">{upcoming.map((r, i) => <EventRow key={r.e.id + (r.day ?? '')} e={r.e} day={r.day} first={i === 0} showYear />)}</div>
+          <div className="card">{upcoming.map((r, i) => <EventRow key={r.e.id + (r.day ?? '')} e={r.e} day={r.day} first={i === 0} showYear note={soon(r.date, now)} />)}</div>
         </>
       )}
       {years.map((y) => {

@@ -462,3 +462,20 @@ button:disabled { cursor: default; }
 .cmp-list .muted { font-size: 13px; }
 .chips-inline { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
 .chips-inline .chip { text-decoration: none; color: inherit; }
+
+/* Upcoming */
+.upcoming-card { padding: 16px 0 14px; }
+.countdown { display: flex; align-items: baseline; gap: 8px; padding: 0 18px 10px; }
+.cd-n { font-size: 44px; font-weight: 800; line-height: 1; color: var(--k, var(--accent)); letter-spacing: -.02em; }
+.cd-l { font-size: 18px; font-weight: 700; }
+.countdown .cd-l:first-child { font-size: 26px; color: var(--k, var(--accent)); }
+.run { margin: 0 18px 12px; border-left: 2px solid var(--k, var(--accent)); padding-left: 12px; display: grid; gap: 6px; }
+.run-row { display: flex; gap: 12px; font-size: 15px; }
+.run-row .num { min-width: 70px; color: var(--text-2); font-weight: 600; }
+.up-actions { display: flex; gap: 8px; padding: 0 18px; }
+.up-actions .btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; }
+.up-actions svg { width: 18px; height: 18px; }
+.set-times { padding: 4px 14px; }
+.set-time-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--hair); }
+.set-time-row:first-child { border-top: 0; }
+.set-time-row .input { width: 130px; flex: none; }

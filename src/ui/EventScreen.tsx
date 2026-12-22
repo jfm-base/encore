@@ -3,6 +3,7 @@ import { dateRangeLabel, formatDate, formatTime, relativeDays, today } from '../
 import { isRacing, leagueById, leagueLabel, outcome } from '../core/espn';
 import { isFavourite } from '../core/f1';
 import { artistHref } from '../core/artist';
+import { countdown, directionsUrl, icsFor, schedule } from '../core/upcoming';
 import { flag, int, money } from '../core/format';
 import { parseManualSetlist, setLabel, setlistToText, songCount } from '../core/setlist';
 import { actDay, acts, eventDays, eventTitle, yourShare, type Act } from '../core/stats';
@@ -67,6 +68,8 @@ export function EventScreen({ id, day }: { id: string; day?: string }) {
           </a>
         )}
       </div>
+
+      {upcoming && <UpcomingCard e={e} />}
 
       {e.kind === 'sports' && e.boxScore && (
         <div className="scoreboard card">
@@ -205,6 +208,41 @@ function TicketStub({ e }: { e: LiveEvent }) {
         </div>
       )}
       {t.source && <div className="stub-foot">Bought from {t.source}</div>}
+    </div>
+  );
+}
+
+/** Before the show: countdown, running order, calendar and directions. */
+function UpcomingCard({ e }: { e: LiveEvent }) {
+  const venue = useStore((s) => s.venues.find((v) => v.id === e.venueId));
+  const c = countdown(e, today());
+  const run = schedule(e);
+  const addToCalendar = () => {
+    const ics = icsFor(e, venue);
+    // iPhone opens a calendar file straight into "Add to Calendar".
+    const a = document.createElement('a');
+    a.href = `data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}`;
+    a.download = `${eventTitle(e).replace(/[^\w -]+/g, '').slice(0, 40) || 'event'}.ics`;
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+  return (
+    <div className="card upcoming-card">
+      {c && (
+        <div className="countdown">
+          {c.n !== undefined && <span className="cd-n num">{c.n}</span>}
+          <span className="cd-l">{c.label}</span>
+        </div>
+      )}
+      {run.length > 0 && (
+        <div className="run">
+          {run.map((r) => <div key={r.what + r.time} className="run-row"><span className="num">{formatTime(r.time)}</span><span>{r.what}</span></div>)}
+        </div>
+      )}
+      {!run.length && <p className="hint" style={{ margin: '0 18px 12px' }}>Add doors and set times in Edit when they're announced.</p>}
+      <div className="up-actions">
+        <button className="btn" onClick={addToCalendar}><Icon.calendar /> Add to Calendar</button>
+        {venue && <a className="btn" href={directionsUrl(venue)} target="_blank" rel="noreferrer"><Icon.directions /> Directions</a>}
+      </div>
     </div>
   );
 }
