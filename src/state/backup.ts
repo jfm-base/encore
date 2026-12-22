@@ -1,5 +1,7 @@
 import { today } from '../core/dates';
-import { BACKUP_DIR, GitHubError, checkRepo, downloadFile, listBackups, putFile } from '../core/github';
+import { create } from 'zustand';
+import { del as idbDel, get as idbGet, set as idbSet } from 'idb-keyval';
+import { BACKUP_DIR, ChangedError, GitHubError, OfflineError, checkRepo, downloadFile, fileSha, listBackups, putFile } from '../core/github';
 import { decryptText, encryptText, isEncrypted, WrongPassphrase } from '../core/crypto';
 import { fromBackup, toBackup } from '../core/io';
 import { mergeData, syncHash } from '../core/sync';
@@ -56,58 +58,104 @@ const patchConfig = (p: Partial<GitHubBackupConfig>) => {
 };
 
 /**
+ * The version of your data this device last synced (what the backup held then),
+ * kept per repository. It lets a merge tell which device changed what, so two
+ * devices' edits to the same event both survive, and offline work survives a
+ * restore made elsewhere.
+ */
+interface SyncBase { repo: string; data: AppData }
+const BASE_KEY = 'encore-sync-base';
+export const useSyncBase = create<{ base: AppData | null; repo: string }>(() => ({ base: null, repo: '' }));
+const repoKey = (c: GitHubBackupConfig) => `${c.owner}/${c.repo}`.toLowerCase();
+async function loadBase(cfg: GitHubBackupConfig): Promise<AppData | null> {
+  const st = useSyncBase.getState();
+  if (st.repo !== repoKey(cfg)) {
+    const b = await idbGet<SyncBase>(BASE_KEY).catch(() => undefined);
+    useSyncBase.setState({ repo: repoKey(cfg), base: b && b.repo === repoKey(cfg) ? b.data : null });
+  }
+  return useSyncBase.getState().base;
+}
+async function saveBase(cfg: GitHubBackupConfig, data: AppData) {
+  const { githubBackup: _g, backupPassphrase: _p, ...settings } = data.settings;
+  const clean = { ...data, settings };
+  useSyncBase.setState({ repo: repoKey(cfg), base: clean });
+  await idbSet(BASE_KEY, { repo: repoKey(cfg), data: clean } satisfies SyncBase).catch(() => {});
+}
+/** Forget what was last synced (after erasing everything, so nothing counts as a change). */
+export const forgetSyncBase = () => { useSyncBase.setState({ base: null, repo: '' }); idbDel(BASE_KEY).catch(() => {}); };
+/** Load the base for the Settings card's "changes waiting" count. */
+export const primeSyncBase = () => { const c = useStore.getState().settings.githubBackup; if (c) loadBase(c).catch(() => {}); };
+
+/**
  * Sync with GitHub: pull the latest backup (whichever device wrote it), merge it
  * with what's here, and upload the result if the backup is missing anything.
- * Never uploads an empty or sample-only app, a backup it couldn't read (it would
- * lose the other device's changes), or to a public repository.
+ * The upload only replaces the backup if no other device wrote to it in the
+ * meantime; if one did, it merges again. Never uploads an empty or sample-only
+ * app, a backup it couldn't read (it would lose the other device's changes),
+ * or to a public repository. With no connection it just waits: your changes stay
+ * on the device and go up on the next sync.
  */
 export function backupToGitHub(force = false): Promise<BackupOutcome> {
   if (inFlight) return inFlight;
   inFlight = (async (): Promise<BackupOutcome> => {
-    const cfg = useStore.getState().settings.githubBackup;
-    if (!cfg?.enabled || !cfg.token) return 'disabled';
-    try {
-      const repo = await checkRepo(cfg);
-      if (!repo.private) throw new GitHubError(`${repo.fullName} is public. Backups are paused so your data isn't exposed. Make the repository private to resume.`);
-      if (!repo.canWrite) throw new GitHubError('The token can read but not write. Give it "Contents: Read and write".');
-
-      const latest = (await listBackups(cfg))[0];
-      let remote: AppData | null = null;
-      if (latest) {
-        const parsed = await openBackupText(await downloadFile(cfg, latest.path), async () => null);
-        if (parsed === null) throw new GitHubError('Your backup is encrypted with a passphrase this device doesn\'t have. Enter it under Settings → Encryption to sync.');
-        remote = fromBackup(parsed);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await syncOnce(force);
+      } catch (e) {
+        if (e instanceof ChangedError && attempt < 4) { await new Promise((r) => setTimeout(r, 400 * attempt)); continue; }
+        if (e instanceof OfflineError) patchConfig({ offline: true });
+        else patchConfig({ lastError: (e as Error).message, offline: false });
+        throw e;
       }
-
-      const local = selectData(useStore.getState());
-      const merged = remote ? mergeData(local, remote) : local;
-      const st = useStore.getState();
-      if (syncHash(merged) !== syncHash(local) || merged.events.length !== local.events.length) {
-        // Changes from your other device: take them in (a single update, so one re-render).
-        useStore.setState({ events: merged.events, venues: merged.venues, settings: { ...merged.settings, githubBackup: st.settings.githubBackup }, deleted: merged.deleted, syncEpoch: merged.syncEpoch });
-      }
-      // Your own events arrived: the sample events have done their job.
-      if (hasRealData() && useStore.getState().settings.sample) useStore.getState().clearSample();
-
-      const now = new Date().toISOString();
-      const hash = syncHash(selectData(useStore.getState()));
-      if (!hasRealData()) { patchConfig({ lastSyncAt: now, lastError: undefined }); return 'unchanged'; }
-      if (!force && remote && hash === syncHash(remote)) {
-        patchConfig({ lastSyncAt: now, lastHash: hash, lastError: undefined, defaultBranch: repo.defaultBranch });
-        return 'unchanged';
-      }
-      // Write to the newest file, even if it's dated "tomorrow" by a device in another time zone,
-      // so every device reads the same one.
-      const date = latest && latest.date > today() ? latest.date : today();
-      await putFile(cfg, `${BACKUP_DIR}/${date}.json`, await backupText(selectData(useStore.getState()), true), `Backup ${date}`);
-      patchConfig({ lastBackupAt: now, lastSyncAt: now, lastHash: hash, lastError: undefined, defaultBranch: repo.defaultBranch });
-      return 'uploaded';
-    } catch (e) {
-      patchConfig({ lastError: (e as Error).message });
-      throw e;
     }
   })().finally(() => { inFlight = null; });
   return inFlight;
+}
+
+async function syncOnce(force: boolean): Promise<BackupOutcome> {
+  const cfg = useStore.getState().settings.githubBackup;
+  if (!cfg?.enabled || !cfg.token) return 'disabled';
+  const repo = await checkRepo(cfg);
+  if (!repo.private) throw new GitHubError(`${repo.fullName} is public. Backups are paused so your data isn't exposed. Make the repository private to resume.`);
+  if (!repo.canWrite) throw new GitHubError('The token can read but not write. Give it "Contents: Read and write".');
+
+  const latest = (await listBackups(cfg))[0];
+  // Write to the newest file, even if it's dated "tomorrow" by a device in another time zone,
+  // so every device reads the same one.
+  const date = latest && latest.date > today() ? latest.date : today();
+  const target = `${BACKUP_DIR}/${date}.json`;
+  // The version of the file we'll replace, read before its content so a change in between is caught.
+  const targetSha = await fileSha(cfg, target);
+  let remote: AppData | null = null;
+  if (latest) {
+    const parsed = await openBackupText(await downloadFile(cfg, latest.path), async () => null);
+    if (parsed === null) throw new GitHubError('Your backup is encrypted with a passphrase this device doesn\'t have. Enter it under Settings → Encryption to sync.');
+    remote = fromBackup(parsed);
+  }
+  const base = await loadBase(cfg);
+
+  // Read, merge and apply in one go (no waiting in between), so an edit you make during a sync isn't lost.
+  const local = selectData(useStore.getState());
+  const merged = remote ? mergeData(local, remote, base) : local;
+  if (syncHash(merged) !== syncHash(local) || merged.events.length !== local.events.length) {
+    useStore.setState({ events: merged.events, venues: merged.venues, settings: { ...merged.settings, githubBackup: useStore.getState().settings.githubBackup }, deleted: merged.deleted, syncEpoch: merged.syncEpoch });
+  }
+  // Your own events arrived: the sample events have done their job.
+  if (hasRealData() && useStore.getState().settings.sample) useStore.getState().clearSample();
+
+  const now = new Date().toISOString();
+  const synced = selectData(useStore.getState());
+  const hash = syncHash(synced);
+  if (!hasRealData()) { patchConfig({ lastSyncAt: now, lastError: undefined, offline: false }); return 'unchanged'; }
+  if (!force && remote && hash === syncHash(remote)) {
+    await saveBase(cfg, remote);
+    patchConfig({ lastSyncAt: now, lastHash: hash, lastError: undefined, offline: false, defaultBranch: repo.defaultBranch });
+    return 'unchanged';
+  }
+  await putFile(cfg, target, await backupText(synced, true), `Backup ${date}`, 5, { sha: targetSha });
+  await saveBase(cfg, synced);
+  patchConfig({ lastBackupAt: now, lastSyncAt: now, lastHash: hash, lastError: undefined, offline: false, defaultBranch: repo.defaultBranch });
+  return 'uploaded';
 }
 
 /** Returns false if the user cancelled the passphrase prompt. */

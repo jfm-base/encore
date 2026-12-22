@@ -3,7 +3,7 @@ import { today } from '../core/dates';
 import { eventsCsv } from '../core/csv';
 import { guessCurrency } from '../core/format';
 import type { MapStyle, Theme } from '../core/types';
-import { backupText, openBackupText } from '../state/backup';
+import { backupText, forgetSyncBase, openBackupText } from '../state/backup';
 import { installLookupJob, lookupJobState, type JobState, lookupScript, lookupWorkflow, SCRIPT_PATH, WORKFLOW_PATH } from '../state/lookup';
 import { useFxStore } from '../state/fx';
 import { searchPlaces, type Place } from '../core/geocode';
@@ -216,7 +216,7 @@ function DataCard() {
         : <button className="btn block" onClick={() => { useStore.getState().loadSample(); toast('Sample events added'); }}>Add sample data</button>}
       <button className="btn danger block" style={{ marginTop: 8 }} onClick={() => {
         if (!confirmErase) { setConfirmErase(true); return; }
-        useStore.getState().resetAll(); setConfirmErase(false); toast('All events erased from this device');
+        useStore.getState().resetAll(); forgetSyncBase(); setConfirmErase(false); toast('All events erased from this device');
       }}>{confirmErase ? 'Tap again to erase all events (GitHub backups are kept, and sync pauses)' : 'Erase all events'}</button>
     </div>
   );

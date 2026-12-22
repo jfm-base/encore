@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { pendingChanges } from '../core/sync';
+import { plural } from '../core/format';
 import { formatDate, timeAgo } from '../core/dates';
-import { checkRepo, listBackups, parseRepo, tokenExpiry, type RemoteBackup } from '../core/github';
-import { backupToGitHub, hasRealData, restoreFromGitHub } from '../state/backup';
+import { OfflineError, checkRepo, listBackups, parseRepo, tokenExpiry, type RemoteBackup } from '../core/github';
+import { backupToGitHub, hasRealData, primeSyncBase, restoreFromGitHub, useSyncBase } from '../state/backup';
 import { useStore } from '../state/store';
 import { isSampleId } from '../core/sample';
 import { Sheet, Toggle, askPassphrase, toast } from './common';
@@ -17,6 +20,10 @@ export function GitHubBackupCard() {
   const [showHelp, setShowHelp] = useState(!cfg);
   const [list, setList] = useState<RemoteBackup[] | null>(null);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const base = useSyncBase((s) => s.base);
+  const data = useStore(useShallow((s) => ({ events: s.events, venues: s.venues, settings: s.settings, deleted: s.deleted })));
+  useEffect(() => { primeSyncBase(); }, [cfg?.owner, cfg?.repo]);
+  const pending = useMemo(() => pendingChanges(data, base), [data, base]);
 
   const connect = async () => {
     setError('');
@@ -48,7 +55,7 @@ export function GitHubBackupCard() {
   const backupNow = async () => {
     setBusy('backup');
     try { const r = await backupToGitHub(); toast(r === 'disabled' ? 'Sync is paused. Turn it on first.' : 'Synced with GitHub'); }
-    catch (e) { toast((e as Error).message); }
+    catch (e) { toast(e instanceof OfflineError ? 'You\'re offline. Your changes are saved here and will sync later.' : (e as Error).message); }
     finally { setBusy(null); }
   };
 
@@ -71,8 +78,12 @@ export function GitHubBackupCard() {
           <Toggle label="Automatic GitHub backup" on={cfg.enabled} onChange={(v) => setSettings({ githubBackup: { ...cfg, enabled: v } })} />
         </div>
         <div className="card-pad" style={{ paddingTop: 0 }}>
-          {cfg.lastError
-            ? <div className="banner err" style={{ marginBottom: 12 }}>{cfg.lastError}</div>
+          {cfg.enabled && cfg.offline
+            ? <p className="hint" style={{ margin: '0 2px 12px' }}>
+                <b>Offline.</b> {pending ? `${plural(pending, 'change')} saved on this device` : 'Everything is saved on this device'} and will sync when you're back online. Last synced: <b>{timeAgo(cfg.lastSyncAt ?? cfg.lastBackupAt)}</b>.
+              </p>
+            : cfg.lastError
+            ? <div className="banner err" style={{ marginBottom: 12 }}>{cfg.lastError}{pending ? ` ${plural(pending, 'change')} on this device waiting to sync.` : ''}</div>
             : <p className="hint" style={{ margin: '0 2px 12px' }}>
                 {cfg.enabled ? 'Keeps this device and your others (phone, computer) in step: it syncs when you open the app, every few minutes while it\'s open, and shortly after each change. ' : 'Paused. '}
                 Last synced: <b>{timeAgo(cfg.lastSyncAt ?? cfg.lastBackupAt)}</b>.

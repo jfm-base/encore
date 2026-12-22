@@ -13,6 +13,12 @@ export class GitHubError extends Error {
   constructor(message: string, public status?: number) { super(message); }
 }
 
+/** No connection (a flight, a tunnel): nothing is wrong, it just has to wait. */
+export class OfflineError extends GitHubError {}
+
+/** The backup changed on GitHub after this device read it: merge again before writing. */
+export class ChangedError extends GitHubError {}
+
 type Conn = Pick<GitHubBackupConfig, 'owner' | 'repo' | 'token'>;
 
 const headers = (token: string, raw = false): HeadersInit => ({
@@ -35,7 +41,7 @@ async function gh(conn: Conn, path: string, init: RequestInit = {}, raw = false)
   try {
     r = await fetch(`${API}${path}`, { ...init, cache: 'no-store', headers: { ...headers(conn.token, raw), ...(init.headers ?? {}) } });
   } catch {
-    throw new GitHubError('Could not reach GitHub. Check your connection.');
+    throw new OfflineError('Could not reach GitHub. Check your connection.');
   }
   return r;
 }
@@ -70,9 +76,16 @@ export function toBase64(text: string): string {
  * the branch moved underneath it, which happens while the lookup job is committing
  * too; so read the file's current sha again and retry, a few times, with a pause.
  */
-export async function putFile(conn: Conn, path: string, content: string, message: string, tries = 5): Promise<void> {
+export async function putFile(conn: Conn, path: string, content: string, message: string, tries = 5, expect?: { sha: string | null }): Promise<void> {
   const url = `${repoPath(conn)}/contents/${path}`;
   const body = toBase64(content);
+  if (expect) {
+    // Only if the file is still the one this device read (null: still doesn't exist).
+    const r = await gh(conn, url, { method: 'PUT', body: JSON.stringify({ message, content: body, ...(expect.sha ? { sha: expect.sha } : {}) }) });
+    if (r.ok) return;
+    if (r.status === 409 || r.status === 422) throw new ChangedError(explain(r.status, 'write files'), r.status);
+    throw new GitHubError(explain(r.status, 'write files'), r.status);
+  }
   for (let attempt = 1; ; attempt++) {
     // An existing file must be updated with its current sha.
     const existing = await gh(conn, url);
@@ -115,6 +128,14 @@ export function contentHash(s: string): string {
     h2 = Math.imul(h2 ^ c, 2246822519);
   }
   return ((h2 >>> 0) & 0x1fffff).toString(16).padStart(6, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+}
+
+/** A file's current sha (its version), or null if it doesn't exist. */
+export async function fileSha(conn: Conn, path: string): Promise<string | null> {
+  const r = await gh(conn, `${repoPath(conn)}/contents/${path}`);
+  if (r.status === 404) return null;
+  if (!r.ok) throw new GitHubError(explain(r.status, 'read files'), r.status);
+  return (await r.json()).sha ?? null;
 }
 
 /** null if the file doesn't exist. */

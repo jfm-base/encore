@@ -528,3 +528,14 @@ a.chip { text-decoration: none; color: inherit; }
 .steps code { font-size: 12px; background: var(--card-2); padding: 1px 5px; border-radius: 5px; }
 
 .unlocated { margin: 4px 0 12px; padding-left: 18px; font-size: 14px; line-height: 1.6; }
+
+/* Fold a section or card by tapping its header */
+[data-fold] { cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+[data-fold-hidden] { display: none !important; }
+.section-title[data-fold]::after, [data-fold] > .section-title::after, .card-title[data-fold]::after, [data-fold] > .card-title::after, [data-fold] > h2::after {
+  content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 8px; vertical-align: 2px;
+  border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; opacity: 0.45;
+  transform: rotate(45deg); transition: transform 0.15s;
+}
+[data-fold="closed"].section-title::after, [data-fold="closed"] > .section-title::after, [data-fold="closed"].card-title::after, [data-fold="closed"] > .card-title::after, [data-fold="closed"] > h2::after { transform: rotate(-45deg); vertical-align: 0; }
+.card:has(> [data-fold="closed"]) .card-head, .card [data-fold="closed"].card-title { margin-bottom: 0 !important; }

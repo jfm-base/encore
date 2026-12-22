@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { applyUpdate, onUpdateReady, updateReady } from './pwa';
 import type { Kind } from './core/types';
+import { OfflineError } from './core/github';
 import { backupToGitHub } from './state/backup';
 import { fxNeeds, useFxStore } from './state/fx';
 import { useStore } from './state/store';
@@ -10,6 +11,7 @@ import { ArtistScreen, ArtistsScreen } from './ui/ArtistScreen';
 import { ChecklistScreen } from './ui/Checklists';
 import { EventForm } from './ui/EventForm';
 import { ToursScreen } from './ui/ToursScreen';
+import { useFolding } from './ui/fold';
 import { autoCheckTours } from './state/tour';
 import { PersonScreen } from './ui/PersonScreen';
 import { ReviewScreen } from './ui/ReviewScreen';
@@ -71,6 +73,8 @@ export default function App() {
     let warned = false;
     let timer: number | undefined;
     const run = (): void => { backupToGitHub().catch((e) => {
+      // No connection (a flight): the changes wait on this device; Settings says so. No alarm.
+      if (e instanceof OfflineError) return;
       // GitHub busy with other commits (a lookup running): try again in a bit, without a fuss.
       const status = (e as { status?: number }).status;
       if (status === 409 || status === 422) { clearTimeout(timer); timer = window.setTimeout(run, 45000); return; }
@@ -82,12 +86,18 @@ export default function App() {
     });
     const onVis = () => { clearTimeout(timer); run(); };
     document.addEventListener('visibilitychange', onVis);
+    // Back online: sync straight away.
+    window.addEventListener('online', onVis);
     const every = window.setInterval(() => { if (document.visibilityState === 'visible') run(); }, 5 * 60 * 1000);
-    return () => { unsub(); clearTimeout(timer); clearInterval(every); document.removeEventListener('visibilitychange', onVis); };
+    return () => { unsub(); clearTimeout(timer); clearInterval(every); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('online', onVis); };
   }, [hydrated]);
 
   // Tour dates: check by itself every few days, once it's set up.
   useEffect(() => { if (hydrated) { const t = window.setTimeout(() => autoCheckTours(), 15000); return () => clearTimeout(t); } }, [hydrated]);
+
+  // Tap a header to fold what's under it, remembered per screen.
+  const screenRef = useRef<HTMLDivElement>(null);
+  useFolding(screenRef, route.name, hydrated);
 
   // Appearance: the chosen theme, or the phone's under System.
   const theme = useStore((s) => s.settings.theme);
@@ -125,6 +135,7 @@ export default function App() {
       <UpdateBanner />
       {route.name !== 'settings' && !home && <TokenExpiryBanner />}
 
+      <div ref={screenRef} style={{ display: 'contents' }}>
       {route.name === 'map' && <MapScreen onAdd={() => setAdding({})} />}
       {route.name === 'events' && <EventsScreen query={route.q} />}
       {route.name === 'passport' && <PassportScreen />}
@@ -137,6 +148,7 @@ export default function App() {
       {route.name === 'person' && <PersonScreen key={route.id} name={route.id} />}
       {route.name === 'checklist' && <ChecklistScreen key={route.id} id={route.id} />}
       {route.name === 'review' && <ReviewScreen key={route.year} year={route.year} />}
+      </div>
 
       <nav className="tabbar">
         <div className="tabs">

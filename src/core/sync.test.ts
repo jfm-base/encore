@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeData, syncHash } from './sync';
+import { mergeData, pendingChanges, syncHash } from './sync';
 import type { AppData, LiveEvent, Venue } from './types';
 
 const ev = (id: string, at: string, x: Partial<LiveEvent> = {}): LiveEvent => ({
@@ -69,5 +69,46 @@ describe('sync', () => {
     expect(m.settings).toMatchObject({ githubBackup: token, theme: 'dark', currency: 'GBP' });
     expect(ids(m)).toEqual(['a', 's1']);
     expect(syncHash(m)).toBe(syncHash(mergeData(laptop, data([ev('a', 't')]))));
+  });
+
+  describe('after time offline', () => {
+    const base = data([ev('a', '2026-12-01', { title: 'Show' })], [], { settings: { currency: 'EUR', sharedAt: '2026-12-01' } });
+
+    it("keeps both devices' changes to the same event", () => {
+      const phone = data([ev('a', '2026-12-10', { title: 'Show', seat: { section: '101', row: 'F' } })]);
+      const laptop = data([ev('a', '2026-12-12', { title: 'Show', rating: 5 })]);
+      for (const m of [mergeData(phone, laptop, base), mergeData(laptop, phone, base)]) {
+        expect(m.events[0]).toMatchObject({ seat: { section: '101', row: 'F' }, rating: 5, updatedAt: '2026-12-12' });
+      }
+    });
+
+    it('a field both changed goes to the newer edit; a field one side cleared stays cleared', () => {
+      const phone = data([ev('a', '2026-12-10', { title: 'Phone title' })]);
+      const laptop = data([ev('a', '2026-12-12', { title: 'Laptop title' })]);
+      expect(mergeData(phone, laptop, base).events[0].title).toBe('Laptop title');
+      const cleared = data([ev('a', '2026-12-10', { title: undefined })]);
+      expect(mergeData(cleared, base, base).events[0].title).toBeUndefined();
+    });
+
+    it('settings merge key by key', () => {
+      const phone = data([ev('a', 't')], [], { settings: { currency: 'EUR', home: { label: 'Leeds', lat: 1, lng: 2 }, sharedAt: '2026-12-10' } });
+      const laptop = data([ev('a', 't')], [], { settings: { currency: 'GBP', sharedAt: '2026-12-05' } });
+      expect(mergeData(phone, laptop, base).settings).toMatchObject({ currency: 'GBP', home: { label: 'Leeds' } });
+    });
+
+    it('a restore elsewhere keeps what this device did offline', () => {
+      const offline = data([ev('a', '2026-12-10', { title: 'Edited on the plane' }), ev('new', '2026-12-10')], [], { syncEpoch: '2026-01-01' });
+      const restored = data([ev('a', '2026-11-01', { title: 'Old' }), ev('b', '2026-11-01')], [], { syncEpoch: '2026-12-11' });
+      const m = mergeData(offline, restored, { ...base, syncEpoch: '2026-01-01' });
+      expect(ids(m)).toEqual(['a', 'b', 'new']);
+      expect(m.events.find((e) => e.id === 'a')!.title).toBe('Edited on the plane');
+      expect(m.syncEpoch).toBe('2026-12-11');
+    });
+
+    it('counts changes waiting to sync', () => {
+      expect(pendingChanges(data([ev('a', '2026-12-01', { title: 'Show' }), ev('n', 't')], [], { deleted: { z: 't' } }), base)).toBe(2);
+      expect(pendingChanges(base, base)).toBe(0);
+      expect(pendingChanges(base, null)).toBe(0);
+    });
   });
 });

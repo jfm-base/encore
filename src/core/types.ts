@@ -223,6 +223,8 @@ export interface GitHubBackupConfig {
   lastError?: string;
   /** Last time this device pulled and merged the backup. */
   lastSyncAt?: string;
+  /** The last sync couldn't reach GitHub (no connection); changes wait on the device. */
+  offline?: boolean;
 }
 
 export type MapStyle = 'minimal' | 'detailed';
