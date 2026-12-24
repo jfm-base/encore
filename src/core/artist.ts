@@ -1,7 +1,7 @@
 import { normName } from './match';
 import { songCount } from './setlist';
 import { acts, byDateAsc } from './stats';
-import type { ISODate, LiveEvent, Setlist } from './types';
+import type { PerformerRole, ISODate, LiveEvent, Setlist } from './types';
 
 /** One night you saw an artist: as the main act, an opener, or at a festival. */
 export interface Sighting { e: LiveEvent; role: 'headliner' | 'opener' | 'festival'; setlist?: Setlist; rating?: number }
@@ -86,22 +86,45 @@ export function artistProfile(events: LiveEvent[], name: string, now: ISODate): 
 }
 
 /** Every artist you've seen, most seen first. */
-export function allArtists(events: LiveEvent[], now: ISODate): { name: string; n: number; last: ISODate }[] {
-  const m = new Map<string, { name: string; n: number; last: ISODate }>();
-  for (const e of events) {
+export interface SeenArtist {
+  name: string;
+  /** Nights seen (once a night, whatever the role). */
+  n: number;
+  last: ISODate;
+  /** The last night: which event, the role played, and the place in the bill (headliner 0). */
+  lastEventId: string;
+  lastRole: PerformerRole;
+  lastSlot: number;
+}
+
+const roleRank = (r: PerformerRole) => (r === 'headliner' ? 0 : r === 'guest' ? 1 : 2);
+
+export function allArtists(events: LiveEvent[], now: ISODate): SeenArtist[] {
+  const m = new Map<string, SeenArtist>();
+  const byTime = [...events].sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? ''));
+  for (const e of byTime) {
     if (e.kind === 'sports' || e.date > now) continue;
     const seenTonight = new Set<string>();
-    for (const p of e.performers) {
+    e.performers.forEach((p, i) => {
       const k = artistKey(p.name);
-      if (!k || seenTonight.has(k)) continue;
+      if (!k || seenTonight.has(k)) return;
       seenTonight.add(k);
-      const x = m.get(k) ?? { name: p.name, n: 0, last: e.date };
+      const x = m.get(k) ?? { name: p.name, n: 0, last: e.date, lastEventId: e.id, lastRole: p.role, lastSlot: 0 };
       x.n++;
-      if (e.date >= x.last) x.last = e.date;
+      if (e.date >= x.last) Object.assign(x, { last: e.date, lastEventId: e.id, lastRole: p.role, lastSlot: roleRank(p.role) * 100 + i });
       m.set(k, x);
-    }
+    });
   }
   return [...m.values()].sort((a, b) => b.n - a.n || b.last.localeCompare(a.last));
+}
+
+export type ArtistSort = 'most' | 'recent' | 'az';
+/** Recent: last seen first; on the same night the headliner, then the openers in bill order. */
+export function sortArtists(list: SeenArtist[], by: ArtistSort): SeenArtist[] {
+  const l = [...list];
+  if (by === 'recent') return l.sort((a, b) => b.last.localeCompare(a.last) || a.lastEventId.localeCompare(b.lastEventId) || a.lastSlot - b.lastSlot);
+  if (by === 'az') return l.sort((a, b) => a.name.replace(/^the /i, '').localeCompare(b.name.replace(/^the /i, ''), undefined, { sensitivity: 'base' }));
+  return l;
 }
 
 /** What the artist has been playing lately (their recent setlists from setlist.fm). */

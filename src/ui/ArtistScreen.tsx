@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
-import { allArtists, artistHref, artistProfile, compareRecent, recentSongs } from '../core/artist';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { allArtists, artistHref, sortArtists, type ArtistSort, artistProfile, compareRecent, recentSongs } from '../core/artist';
 import { formatDate, timeAgo, today } from '../core/dates';
 import { int, plural } from '../core/format';
 import { cachedRecent, fetchRecent, type RecentCache } from '../state/artist';
 import { relayReady } from '../state/lookup';
 import { useStore } from '../state/store';
-import { Empty, Stars } from './common';
+import { Empty, Seg, Stars } from './common';
 import { EventRow } from './EventRow';
 import { Icon } from './icons';
 
@@ -110,23 +110,56 @@ export function ArtistScreen({ name }: { name: string }) {
   );
 }
 
+const SORT_KEY = 'encore-artists-sort';
+
 export function ArtistsScreen() {
   const events = useStore((s) => s.events);
+  const venues = useStore((s) => s.venues);
   const now = today();
   const list = useMemo(() => allArtists(events, now), [events, now]);
   const [q, setQ] = useState('');
-  const shown = list.filter((a) => !q.trim() || a.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const [by, setBy] = useState<ArtistSort>(() => (localStorage.getItem(SORT_KEY) as ArtistSort) || 'most');
+  const pick = (v: ArtistSort) => { setBy(v); localStorage.setItem(SORT_KEY, v); };
+  const shown = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return sortArtists(list, by).filter((a) => !t || a.name.toLowerCase().includes(t));
+  }, [list, by, q]);
   if (!list.length) return <Empty title="No artists yet"><p>Artists you've seen show up here.</p></Empty>;
+  const ev = new Map(events.map((e) => [e.id, e]));
+  const where = (id: string) => {
+    const e = ev.get(id); const v = e?.venueId ? venues.find((x) => x.id === e.venueId) : undefined;
+    return v?.name ?? '';
+  };
+  const roleOf = (a: (typeof list)[number]) =>
+    ev.get(a.lastEventId)?.kind === 'festival' ? 'Festival' : a.lastRole === 'headliner' ? 'Headliner' : a.lastRole === 'guest' ? 'Guest' : 'Opener';
+  let year = '';
   return (
     <>
       <div className="search-box"><Icon.search /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`${plural(list.length, 'artist')}`} type="search" /></div>
+      <div style={{ marginTop: 12 }}>
+        <Seg<ArtistSort> value={by} onChange={pick} options={[{ value: 'most', label: 'Most seen' }, { value: 'recent', label: 'Recent' }, { value: 'az', label: 'A–Z' }]} />
+      </div>
       <div className="card" style={{ marginTop: 12 }}>
-        {shown.map((a, i) => (
-          <a key={a.name} className="row tap" href={artistHref(a.name)} style={{ borderTop: i ? undefined : 0 }}>
-            <div className="main"><div className="title">{a.name}</div><div className="subtitle">last {formatDate(a.last)}</div></div>
-            <div className="end"><div className="v num">{a.n}</div><div className="s">{a.n === 1 ? 'time' : 'times'}</div></div>
-          </a>
-        ))}
+        {shown.map((a, i) => {
+          const y = a.last.slice(0, 4);
+          const head = by === 'recent' && y !== year ? (year = y) : '';
+          const sub = by === 'recent'
+            ? [formatDate(a.last), where(a.lastEventId)].filter(Boolean).join(' · ')
+            : `last ${formatDate(a.last)}`;
+          return (
+            <Fragment key={a.name}>
+              {head && <div className="list-year" style={{ borderTop: i ? undefined : 0 }}>{head}</div>}
+              <a className="row tap" href={artistHref(a.name)} style={{ borderTop: i && !head ? undefined : 0 }}>
+                <div className="main">
+                  <div className="title">{a.name}{by === 'recent' && a.lastRole !== 'headliner' && roleOf(a) !== 'Festival' && <span className="pill-opener">{roleOf(a).toLowerCase()}</span>}</div>
+                  <div className="subtitle">{sub}</div>
+                </div>
+                <div className="end"><div className="v num">{a.n}</div><div className="s">{a.n === 1 ? 'time' : 'times'}</div></div>
+              </a>
+            </Fragment>
+          );
+        })}
+        {!shown.length && <p className="hint" style={{ padding: 16, margin: 0 }}>No artist matches “{q}”.</p>}
       </div>
     </>
   );
